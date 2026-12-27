@@ -34,7 +34,7 @@ export function createGame(city, { onTarget, onToast, onChime }) {
     best: () => best,
     start(vibe) {
       game.vibe = vibe;
-      trail = VIBES[vibe].trail;
+      trail = (VIBES[vibe] || VIBES.history).trail;
       next = 0;
       game.mission = null;
       wait = 3;

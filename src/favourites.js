@@ -23,6 +23,8 @@ export const FAVOURITES = [
   { name: 'Table Talk', kind: 'restaurant', at: [21.16377, 72.79589] },
   { name: 'The Golf Side', kind: 'golf', at: [21.15583, 72.76692], note: 'Floodlit driving bays on Dumas Road. Swing a few with a friend, best after dark.' },
   { name: 'Rebounce', kind: 'trampoline', at: [21.14565, 72.76509], note: 'Trampolines, and one of Aniket’s favourite things to do.' },
+  { name: 'Uncle Goons', kind: 'cafe', at: [21.155268, 72.763273],
+    note: 'Viral molten cookies at Treat Food Mall, Piplod, behind Valentine Cinema.' },
 ];
 
 // Pull latitude and longitude out of a Google Maps link. Short maps.app.goo.gl

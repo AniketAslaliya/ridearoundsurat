@@ -62,5 +62,5 @@ export async function share(card, text) {
   a.download = file.name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  return 'downloaded';
+  try { await navigator.clipboard.writeText(`${text} ${url}`); return 'downloaded+copied'; } catch { return 'downloaded'; }
 }

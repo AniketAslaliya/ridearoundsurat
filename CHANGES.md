@@ -196,3 +196,27 @@ around the rider:
   chip visual verified with the render loop paused, since the camera
   swing kept bringing the target back on-screen. Night blends still
   read mid-transition under SwiftShader's slow frames.
+
+## Pass 6 — QA, share, loading, tap targets (28 Dec, overnight)
+- Full headless playthrough QA (390x844): load → intro → arrival skip →
+  ride → vehicle switch → all 4 times of day → monsoon on/off → mission
+  skip → places → play menu → passport → share download → horn/U-turn/
+  reset/sound. No HUD overlaps; only console noise is /api/* 404s in
+  local preview (Vercel functions, expected) and a THREE.Sky deprecation.
+- Bug found & fixed: unknown saved vibe crashed mission start
+  (`VIBES[vibe].trail`); now falls back to history trail.
+- Loading screen: gradient progress bar with real model-load %, rotating
+  Surti tips (honk back, passport stamps, monsoon, kites, diamonds…),
+  friendlier error line.
+- Share: caption now carries points, spots stamped, dishes tasted and
+  crashes; desktop download also copies the caption to clipboard.
+  OG/Twitter meta completed (og:url, site_name, locale, twitter title/
+  description).
+- Mobile tap targets: tools/switch/moves/horn ≥40-48px, close/skip
+  buttons ≥34-38px; tools row trimmed to 8 buttons that fit 390px
+  (chat/connect/coffee remain on intro + nudges). Small-text contrast up.
+- Chai-break heal: buying food with damage >25 fully repairs, with toast.
+- Uncle Goons (Treat Food Mall, Piplod) added to favourites — 48 spots.
+- Verified: build passes; screenshots mobile loading/start/ride/car/
+  4 times/rain/places/play-menu/passport/share-card + desktop intro.
+  Night frame still reads mid-blend under SwiftShader slow frames.

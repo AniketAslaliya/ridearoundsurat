@@ -422,8 +422,9 @@ async function shareRide() {
   const card = makeShareCard(renderer.domElement, [
     state.name || 'A rider', `${game.score.toLocaleString('en-IN')} points`, `${wallet.found} diamonds`, `${state.visited.size}/${city.places.length} spots`, `${game.crashes} crashes`,
   ]);
-  const result = await share(card, `I just rode around Surat 🛵 ${game.score} points, ${game.crashes} crashes. Beat me:`);
-  if (result === 'downloaded') toast('Photo saved. Post it and tag your Surti friends!');
+  const result = await share(card, `I rode Surat 🛵 ${game.score.toLocaleString('en-IN')} points · ${state.visited.size}/${city.places.length} spots stamped · ${wallet.stamps.length} dishes tasted · ${game.crashes} crashes. Can you ride across Surat without crashing?`);
+  if (result === 'downloaded+copied') toast('📸 Photo saved + caption copied — paste it anywhere!');
+  else if (result === 'downloaded') toast('Photo saved. Post it and tag your Surti friends!');
 }
 
 // put a stuck rider back on the nearest road
@@ -704,11 +705,25 @@ function frame() {
 async function boot() {
   startTracking();
   addEventListener('error', (e) => track('error', e.message));
-  const progress = (t) => ($('intro-loading').textContent = t);
+  const TIPS = [
+    '🛵 Tip: honk in traffic — Surat honks back',
+    '🍽️ Tip: eat at food spots to stamp your Surti passport',
+    '🌧️ Tip: tap 🌧️ for monsoon — dheeme chalavjo!',
+    '🪁 Tip: Uttarayan kites live in the 🎮 play menu',
+    '💎 Tip: diamonds hide around the city — ride through to grab them',
+    '🌇 Tip: tap the time button for sunset over the Tapi',
+    '📸 Tip: the camera button makes a share card of your ride',
+  ];
+  let tipAt = 0;
+  const tipTimer = setInterval(() => { const el = $('load-tip'); if (el) el.textContent = TIPS[++tipAt % TIPS.length]; }, 2600);
+  const progress = (t, f) => {
+    const s = $('load-status'); if (s) s.textContent = t;
+    if (f != null) $('load-fill').style.width = `${Math.round(f * 100)}%`;
+  };
   applyTime(state.time);
-  progress('Loading models…');
-  await loadModels((f) => progress(`Loading models… ${Math.round(f * 100)}%`));
-  progress('Laying out the streets of Surat…');
+  progress('Loading scooters, autos and kites…', 0.04);
+  await loadModels((f) => progress(`Loading scooters, autos and kites… ${Math.round(f * 100)}%`, 0.04 + f * 0.56));
+  progress('Laying out the streets of Surat…', 0.68);
   city = await loadCity(scene, { radius: RANGE });
   atmosphere = createAtmosphere(scene, city, { touch });
   monsoon = createMonsoon(scene, { touch });
@@ -723,6 +738,7 @@ async function boot() {
   shop = createShop({
     onBuy(item, kind) {
       chime();
+      if (game.damage > 25) { game.damage = 0; toast('☕ Chai break! Scooter pan fresh, tame pan fresh'); }
       if (!item.boost) return;
       boostTime = item.boost;
       passport.stamp(item, kind);
@@ -791,6 +807,8 @@ async function boot() {
     $('btn-sound').textContent = state.muted ? '🔇' : '🔊';
   });
 
+  progress('Surat taiyaar chhe — ready!', 1);
+  clearInterval(tipTimer);
   initOnboarding(city, { onTime: applyTime, onStart: start });
   challenge = readChallenge();
   if (challenge) {
@@ -817,5 +835,5 @@ async function boot() {
 boot().catch((e) => {
   console.error(e);
   $('intro-loading').hidden = false;
-  $('intro-loading').textContent = `Could not load: ${e.message}`;
+  const s = $('load-status'); if (s) s.textContent = `Could not load: ${e.message} — check your connection and refresh.`;
 });
