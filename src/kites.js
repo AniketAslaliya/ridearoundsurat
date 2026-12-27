@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { wallet } from './diamonds.js';
 import { sparkle, crashSound, shout } from './audio.js';
 import { $ } from './ui.js';
+import { track } from './track.js';
 
 const COLORS = ['#e5226b', '#ffc629', '#1fb5d8', '#2e8b57', '#ff6a3d', '#8f5bd6'];
 export const kiteSeason = () => [0, 11].includes(new Date().getMonth()); // December and January
@@ -215,6 +216,7 @@ export function createKiteFight({ onLeave }) {
       if (!fighting && !me.fall) me.hp = Math.min(1, me.hp + dt * 0.04);
       if (left <= 0) {
         over = true;
+        track('kite', `round done, ${cuts} cut`);
         left = 0;
         pull = false;
         $('kite-note').textContent = `Time! You cut ${cuts} kite${cuts === 1 ? '' : 's'}.`;
@@ -238,7 +240,7 @@ export function createKiteFight({ onLeave }) {
 
   return {
     get open() { return open; },
-    enter() { reset(); open = true; $('kite').hidden = false; },
+    enter() { track('kite', 'flew'); reset(); open = true; $('kite').hidden = false; },
     leave,
     update,
   };

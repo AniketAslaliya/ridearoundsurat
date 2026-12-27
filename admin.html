@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Admin · Ride Around Surat</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <style>
+    body { margin: 0; padding: 16px; background: #161235; color: #fff; font: 15px/1.4 system-ui, sans-serif; }
+    main { max-width: 900px; margin: auto; }
+    h1 { font-size: 22px; } h2 { font-size: 16px; margin: 26px 0 8px; color: #ffc629; }
+    input, select, button { font: inherit; padding: 8px 12px; border-radius: 10px; border: 1px solid #554c99; background: #241d55; color: inherit; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+    .cards div { background: #241d55; border-radius: 14px; padding: 12px; }
+    .cards b { display: block; font-size: 30px; }
+    .scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #332c6e; white-space: nowrap; }
+    td.bar { width: 45%; } td.bar i { display: block; height: 10px; border-radius: 5px; background: #e5226b; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Ride Around Surat · admin</h1>
+    <form id="login"><input id="password" type="password" placeholder="Admin password" autocomplete="current-password" required> <button>Open</button></form>
+    <p id="message" role="status"></p>
+    <div id="board" hidden>
+      <p><select id="days"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select> <button id="refresh">Refresh</button></p>
+      <div class="cards">
+        <div>Playing now<b id="live">0</b></div>
+        <div>Visitors<b id="visitors">0</b></div>
+        <div>Visits<b id="sessions">0</b></div>
+        <div>Avg minutes<b id="minutes">0</b></div>
+      </div>
+      <h2>Visitors per day</h2><div class="scroll"><table id="daily"></table></div>
+      <h2>What people do</h2><div class="scroll"><table id="events"></table></div>
+      <h2>Most clicked and most played</h2><div class="scroll"><table id="details"></table></div>
+      <h2>Latest players</h2><div class="scroll"><table id="recent"></table></div>
+    </div>
+  </main>
+  <script type="module" src="/src/admin.js"></script>
+</body>
+</html>

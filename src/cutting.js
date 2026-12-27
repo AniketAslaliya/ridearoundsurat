@@ -2,6 +2,7 @@
 import { wallet } from './diamonds.js';
 import { chime, sparkle, crashSound } from './audio.js';
 import { $ } from './ui.js';
+import { track } from './track.js';
 
 const FACETS = 8, COST = 3, GOES = 5;
 const GRADES = [[0.82, 'Flawless! હીરો!', 12], [0.62, 'A fine stone.', 7], [0.4, 'A bit rough, still sells.', 3], [0, 'The stone cracked.', 0]];
@@ -69,6 +70,7 @@ export function createCutting({ onDone }) {
     if (cuts.length < FACETS) return;
     const [, verdict, pay] = GRADES.find(([min]) => cuts.reduce((a, b) => a + b, 0) / FACETS >= min);
     if (pay) wallet.earn(pay);
+    track('cut', verdict);
     chime();
     $('cut-note').textContent = `${verdict} ${pay ? `+${pay} 💎` : ''}`;
     $('cut-go').hidden = true;

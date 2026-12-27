@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { wallet } from './diamonds.js';
 import { MODES } from './vehicles.js';
 import { $, state } from './ui.js';
+import { track } from './track.js';
 
 export const ROUTES = [
   { from: 'station', to: 'castle', name: 'Station → Castle' },
@@ -70,6 +71,7 @@ export function createActivities({ scene, city, player, game, toast, setTarget, 
     const to = around(from.pos, city.places.filter((p) => p !== from && !p.beach && !p.dock), 700, 2800);
     begin({ type: 'delivery', stage: 'pickup', from, to, heat: 100, box: 100 });
     aim(from);
+    track('deliver', 'started');
     toast(`🛵 New order! Pick it up from ${from.name}`);
   }
 
@@ -80,6 +82,7 @@ export function createActivities({ scene, city, player, game, toast, setTarget, 
     const mode = rival?.mode || (RIDES.includes(player.mode) ? player.mode : 'scooter');
     const mine = { type: 'race', index, from, to, mode, rival, wait: 4, time: 0 };
     begin(mine);
+    track('challenge', rival ? 'accepted a friend’s' : route.name);
     $('fade').classList.add('on');
     await city.ready(from.pos.x, from.pos.z);
     $('fade').classList.remove('on');
@@ -100,6 +103,7 @@ export function createActivities({ scene, city, player, game, toast, setTarget, 
       if (t < best) localStorage.setItem(`surat-race-${index}`, String(t));
     } catch { /* private window */ }
     const won = rival && t < rival.time;
+    track('challenge', rival ? (won ? 'beat the friend' : 'lost to the friend') : 'finished');
     if (won) wallet.earn(10);
     $('result-title').textContent = rival ? (won ? `You beat ${rival.by}! +10 💎` : `${rival.by} is still ahead`) : t < best ? 'Your best time!' : 'Finished!';
     $('result-time').textContent = clock(t);
@@ -168,6 +172,7 @@ export function createActivities({ scene, city, player, game, toast, setTarget, 
         if (d < goal.radius) {
           const pay = Math.max(1, Math.round((4 + job.length / 250) * Math.max(0.2, job.heat / 100) * (job.box / 100)));
           wallet.missions++;
+          track('deliver', 'delivered');
           wallet.earn(pay);
           chime();
           stop(`${job.heat > 60 ? 'Still hot! Five stars ⭐' : job.heat > 20 ? 'Warm enough.' : 'Gone cold, but delivered.'} +${pay} 💎`);

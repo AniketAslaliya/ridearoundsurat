@@ -47,3 +47,16 @@ Buildings and Microsoft building footprints), under ODbL. Keep the credit visibl
 
 Building heights are mostly estimated, landmark shapes are stylised, and the Dumas coastline is
 approximate. Inspired by [Ride Around Ahmedabad](https://ridearoundahmedabad.vercel.app/) by Gaurav Makwana.
+
+## Admin page and database (Supabase)
+
+1. Create a project at supabase.com (region: Mumbai).
+2. SQL Editor: paste `supabase/schema.sql` and run it.
+3. Vercel > project > Settings > Environment Variables:
+   - `SUPABASE_URL` (Project Settings > API)
+   - `SUPABASE_SECRET_KEY` (the secret or service_role key; never put it in code or chat)
+   - `ADMIN_PASSWORD` (make it long)
+4. Redeploy, then open `/admin.html`.
+
+Without these the game runs as usual and records nothing. Numbers come from players'
+browsers, so a determined person could fake them.

@@ -20,6 +20,7 @@ import { createPassport } from './passport.js';
 import { createActivities, readChallenge, ROUTES } from './activities.js';
 import { createSkyKites, createKiteFight } from './kites.js';
 import { createCutting } from './cutting.js';
+import { startTracking, track } from './track.js';
 import { createLeaderboard } from './leaderboard.js';
 import { initOnboarding, greeting } from './onboarding.js';
 import { initSupport } from './support.js';
@@ -201,6 +202,7 @@ function interact() {
   }
   if (!nearby || activities.racing) return;
   chime();
+  track('visit', nearby.name);
   markVisited(nearby);
   renderPlaces(city, actions);
   leaders.submit();
@@ -277,6 +279,7 @@ async function start() {
   starting = true;
   startAudio();
   unlockVoice();
+  track('start', `${state.arrival} · ${state.mode} · ${state.vibe}`);
   const a = ARRIVALS[state.arrival];
   const place = city.places.find((p) => p.id === a.place);
   $('fade').classList.add('on');
@@ -560,6 +563,8 @@ function frame() {
 
 // ------------------------------------------------------------- boot
 async function boot() {
+  startTracking();
+  addEventListener('error', (e) => track('error', e.message));
   const progress = (t) => ($('intro-loading').textContent = t);
   applyTime(state.time);
   progress('Loading models…');
@@ -579,6 +584,7 @@ async function boot() {
       if (!item.boost) return;
       boostTime = item.boost;
       passport.stamp(item, kind);
+      track('eat', item.name);
     },
     onCut: () => cutting.start(),
     onPlay(won) {
