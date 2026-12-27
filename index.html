@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Ride Around Surat</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="description" content="Fly, train or bus into Surat, then ride a scooter, auto or cycle to your favourite spots. A browser 3D game.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛵</text></svg>">
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <section id="start">
+    <div class="sheet">
+      <h1>Ride Around Surat <span>સુરત</span></h1>
+      <p>Arrive in the city, grab a ride, and collect stamps at your favourite spots.</p>
+      <h2>Arrive</h2><div class="chips" id="arrivals"></div>
+      <h2>Then ride</h2><div class="chips" id="modes"></div>
+      <h2>Time of day</h2><div class="chips" id="times"></div>
+      <button id="go" disabled>Let’s go · ચાલો</button>
+      <div id="loading">Loading…</div>
+      <footer>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></footer>
+    </div>
+  </section>
+
+  <div id="cinema" hidden>
+    <div id="caption"></div>
+    <button id="skip">Skip ⏭</button>
+  </div>
+
+  <div id="hud" hidden>
+    <div id="location"><b id="where">Surat</b><span id="where-gu"></span><em id="speed"></em></div>
+    <div id="tools">
+      <button id="btn-places" title="Places (M)">📍 <span id="stamps"></span></button>
+      <button id="btn-time" title="Time of day (T)">🌤</button>
+      <button id="btn-sound" title="Sound">🔊</button>
+    </div>
+    <canvas id="minimap" width="220" height="220"></canvas>
+    <div id="switch"></div>
+    <button id="prompt" hidden></button>
+    <div id="toast" hidden></div>
+    <div id="card" hidden>
+      <button id="card-close" aria-label="Close">✕</button>
+      <h3 id="card-title"></h3><h4 id="card-sub"></h4><p id="card-body"></p>
+    </div>
+    <div id="places" hidden><h3>Surat passport</h3><div id="place-list"></div></div>
+    <button id="btn-horn" title="Horn (H)">📣</button>
+    <div id="pad"><div id="knob"></div></div>
+    <div id="help">WASD / arrows move · Shift boost · Space brake · E interact · H horn · 1–5 ride · M places · T time · drag to look</div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
