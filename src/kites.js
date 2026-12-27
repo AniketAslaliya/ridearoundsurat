@@ -18,14 +18,9 @@ export function createSkyKites(scene) {
     const angle = i * 2.4, radius = 35 + ((i * 53) % 190);
     const home = new THREE.Vector3(Math.cos(angle) * radius, 28 + ((i * 29) % 50), Math.sin(angle) * radius);
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([home, new THREE.Vector3(home.x * 0.9 - 8, 8, home.z * 0.9)]), string);
-    // a paper tail that streams and twists behind the kite
-    const tail = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(Array.from({ length: 6 }, () => home.clone())),
-      new THREE.LineBasicMaterial({ color: COLORS[(i + 2) % COLORS.length], transparent: true, opacity: 0.85 }),
-    );
     kite.scale.setScalar(2);
-    group.add(kite, line, tail);
-    return { kite, line, tail, home, phase: i * 1.7 };
+    group.add(kite, line);
+    return { kite, line, home, phase: i * 1.7 };
   });
   scene.add(group);
   group.visible = kiteSeason();
@@ -42,15 +37,6 @@ export function createSkyKites(scene) {
         p.setXYZ(0, k.kite.position.x, k.kite.position.y - 1.2, k.kite.position.z);
         p.needsUpdate = true;
         k.line.geometry.computeBoundingSphere();
-        const t = k.tail.geometry.attributes.position;
-        for (let s = 0; s < 6; s++) {
-          t.setXYZ(s,
-            k.kite.position.x + Math.sin(time * 2.2 + k.phase + s * 0.9) * s * 0.55,
-            k.kite.position.y - 2.4 - s * 1.15,
-            k.kite.position.z + Math.cos(time * 1.8 + k.phase + s * 0.7) * s * 0.4);
-        }
-        t.needsUpdate = true;
-        k.tail.geometry.computeBoundingSphere();
       }
     },
   };

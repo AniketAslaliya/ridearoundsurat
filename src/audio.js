@@ -94,31 +94,14 @@ export function crashSound(speed) {
   }
 }
 
-// Horns with a throat, not a buzzer: a soft fundamental plus its fifth,
-// a tiny pitch sag as the button is released, and the double peep-peep
-// every Surti auto and scooter actually makes.
 export function horn(mode, volume = 1) {
-  const f = { bicycle: 1900, scooter: 540, auto: 410, car: 340, bus: 215, boat: 180, walk: 700 }[mode] || 400;
-  const v = 0.11 * volume;
-  if (mode === 'bicycle') { // a cycle bell: two bright dings
-    for (const at of [0, 0.16]) { tone(f, at, 0.35, 'sine', v); tone(f * 1.5, at, 0.22, 'sine', v * 0.4); }
-    return;
-  }
-  const peep = (at, dur) => {
-    tone(f, at, dur, 'triangle', v, f * 0.94);
-    tone(f * 1.5, at, dur, 'sine', v * 0.45, f * 1.41);
-    if (mode === 'bus' || mode === 'boat') tone(f * 0.75, at, dur, 'triangle', v * 0.7, f * 0.71); // air-horn chord
-  };
-  if (mode === 'auto' || mode === 'scooter') { peep(0, 0.13); peep(0.19, 0.2); }
-  else peep(0, mode === 'bus' ? 0.5 : 0.32);
+  const f = { bicycle: 1900, scooter: 520, auto: 390, car: 330, bus: 210, boat: 180, walk: 700 }[mode] || 400;
+  const v = 0.12 * volume;
+  if (mode === 'bicycle') { tone(f, 0, 0.3, 'sine', v); tone(f, 0.18, 0.4, 'sine', v); return; }
+  tone(f, 0, 0.18, 'square', v);
+  tone(f * 1.26, 0.22, 0.25, 'square', v);
 }
-// A person, not a siren: two syllables with a wobble, "arre—bhai!"
-export const shout = () => {
-  tone(430, 0, 0.11, 'triangle', 0.09, 610);
-  tone(860, 0, 0.11, 'sine', 0.03, 1220);
-  tone(620, 0.14, 0.2, 'triangle', 0.08, 340);
-  tone(1240, 0.14, 0.16, 'sine', 0.025, 680);
-};
+export const shout = () => { tone(420, 0, 0.12, 'sawtooth', 0.07, 660); tone(660, 0.12, 0.18, 'sawtooth', 0.06, 330); };
 export const chime = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.11, 0.45, 'sine', 0.18));
 export const sparkle = (big) => (big ? [1568, 2093, 2637, 3136] : [1760, 2637]).forEach((f, i) => tone(f, i * 0.06, 0.18, 'sine', 0.14));
 export const trainHorn = () => [311, 370, 466].forEach((f) => tone(f, 0, 1.8, 'sawtooth', 0.06));
@@ -134,12 +117,7 @@ export function updateAudio(kind, speed, dt, { skid = false, night = false } = {
   engine.frequency.setTargetAtTime(f, now, 0.06);
   engine2.frequency.setTargetAtTime(f * (kind === 'auto' ? 1.51 : 0.502), now, 0.06);
   engineFilter.frequency.setTargetAtTime(300 + s * 40, now, 0.1);
-  // the putt-putt of a two-stroke at low revs, smoothing out as speed climbs;
-  // a little human unevenness so it never sounds like a held synth note
-  const putt = kind === 'auto' || kind === 'scooter'
-    ? 1 - Math.max(0, 0.38 - s * 0.02) * (0.5 + 0.5 * Math.sin(now * (14 + s * 2.4)))
-    : 1 + Math.sin(now * 7.3) * 0.03;
-  engineGain.gain.setTargetAtTime(motor ? (0.045 + Math.min(s, 30) * 0.0016) * putt : 0, now, 0.03);
+  engineGain.gain.setTargetAtTime(motor ? 0.045 + Math.min(s, 30) * 0.0016 : 0, now, 0.1);
   skidGain.gain.setTargetAtTime(skid ? 0.22 : 0, now, 0.05);
   const jet = kind === 'jet';
   bed.frequency.setTargetAtTime(jet ? 1400 : kind === 'rail' ? 700 : 300 + s * 45, now, 0.2); // wind
@@ -153,20 +131,7 @@ export function updateAudio(kind, speed, dt, { skid = false, night = false } = {
   if (!jet && kind !== 'rail' && (ambient -= dt) <= 0) {
     ambient = 1 + Math.random() * 3.5;
     const roll = Math.random();
-    if (roll < 0.36) horn(['car', 'auto', 'scooter', 'bus'][(Math.random() * 4) | 0], 0.18);
-    else if (roll < 0.42 && !night) { // a temple bell somewhere down the lane
-      for (const [f, v] of [[660, 0.05], [990, 0.03], [1320, 0.018]]) tone(f, 0, 1.6, 'sine', v);
-      tone(660, 0.55, 1.4, 'sine', 0.035);
-    }
-    else if (roll < 0.5) { // a chai stall: the hiss of the kettle, a glass set down
-      burst(0, 0.9, 'bandpass', 5200, 0.028, 0.6);
-      tone(2100, 0.75, 0.18, 'sine', 0.02);
-      tone(3150, 0.75, 0.1, 'sine', 0.012);
-    }
-    else if (roll < 0.57) { // an auto putters past, pitch rising then falling away
-      for (let i = 0; i < 9; i++) tone(150 + Math.sin((i / 8) * Math.PI) * 55, i * 0.11, 0.09, 'triangle', 0.035);
-    }
-    else if (roll < 0.63 && !night) horn('bicycle', 0.35); // a cycle bell behind you
+    if (roll < 0.4) horn(['car', 'auto', 'scooter', 'bus'][(Math.random() * 4) | 0], 0.18);
     else if (night) for (let i = 0; i < 6; i++) tone(4200, i * 0.07, 0.03, 'sine', 0.025);
     else for (let i = 0; i < 3; i++) tone(2400 + Math.random() * 900, i * 0.13, 0.08, 'sine', 0.035, 3400);
   }

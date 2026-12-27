@@ -66,12 +66,6 @@ function facade(style) {
       g.moveTo(wx + ww / 2, wy);
       g.lineTo(wx + ww / 2, wy + wh);
       g.stroke();
-      if (style !== 'glass' && r() < 0.4) { // curtains, half-drawn the way homes leave them
-        g.fillStyle = ['rgba(232,220,200,.85)', 'rgba(198,120,110,.8)', 'rgba(140,170,190,.8)'][(r() * 3) | 0];
-        const cw = ww * (0.22 + r() * 0.2);
-        g.fillRect(wx + 2, wy + 2, cw, wh - 4);
-        if (r() < 0.6) g.fillRect(wx + ww - cw - 2, wy + 2, cw, wh - 4);
-      }
       if (r() < 0.34) {
         n.fillStyle = ['#ffd9a0', '#fff1cf', '#cfe4ff'][(r() * 3) | 0];
         n.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
@@ -87,17 +81,6 @@ function facade(style) {
           g.fillRect(x + 8, by + 26, 112, 9);
           for (let k = 0; k <= 12; k++) { g.beginPath(); g.moveTo(x + 12 + k * 8.7, by - 2); g.lineTo(x + 12 + k * 8.7, by + 26); g.stroke(); }
           g.strokeRect(x + 10, by - 2, 108, 2);
-          if (r() < 0.45) { // tulsi and money plants along the railing
-            for (let k = 0; k < 4; k++) {
-              const px = x + 20 + k * 26 + r() * 8;
-              g.fillStyle = '#a8542f';
-              g.fillRect(px - 5, by + 14, 10, 12);
-              g.fillStyle = `hsl(${95 + r() * 35},45%,${26 + r() * 16}%)`;
-              g.beginPath();
-              g.ellipse(px, by + 6, 11, 9, 0, 0, 7);
-              g.fill();
-            }
-          }
           if (r() < 0.35) { // washing on the line
             for (let k = 0; k < 3; k++) {
               g.fillStyle = ['#c9453b', '#2f6fb0', '#e8b33a', '#3f8f6a', '#c7468a'][(r() * 5) | 0];
@@ -152,13 +135,8 @@ function shops() {
     g.fillRect(x + 6, 6, 116, 28);
     n.fillStyle = colour;
     n.fillRect(x + 6, 6, 116, 28);
-    // real Gujarati shop words instead of painted-on gibberish
-    const words = ['લોચો', 'ખમણ', 'ચા', 'સાડી', 'હીરા', 'કાપડ', 'ઘારી', 'ભજિયા', 'પાન', 'મીઠાઈ', 'કોલ્ડ કોકો', 'ફરસાણ'];
-    g.fillStyle = '#fff';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.font = '700 19px "Nirmala UI", system-ui, sans-serif';
-    g.fillText(words[(r() * words.length) | 0], x + 64, 21, 108);
+    g.fillStyle = 'rgba(255,255,255,.85)';
+    for (let k = 0; k < 9; k++) g.fillRect(x + 16 + k * 11, 15, 7, 10);
   }
   weather(g, 512, 128);
   return { map: texture(c), glow: texture(e) };
@@ -254,41 +232,6 @@ export function makeTextures() {
     leaves: leaves(),
     ripples: ripples(),
   };
-}
-
-// The banners strung across Surat's big roads: textile and diamond ads,
-// festival greetings and food taunts, in Gujarati first like the real ones.
-export const BANNERS = [
-  ['કાપડ માર્કેટ', 'TEXTILE MARKET · RING ROAD', '#a62c25'],
-  ['હીરા બજાર', 'DIAMOND MARKET · MAHIDHARPURA', '#154d8c'],
-  ['લોચો ખાધો?', 'SURAT RUNS ON LOCHO', '#b5561a'],
-  ['ઉત્તરાયણ આવી રહ્યું છે!', 'KAYPO CHE! · 14 JANUARY', '#7a2f7a'],
-  ['ચા પીશો?', 'CUTTING CHAI · RS 10', '#0f6b4a'],
-  ['સુરત જમણવાર', 'EAT LIKE A SURTI', '#8c1d5a'],
-  ['સાડી સેલ', 'SAREE SALE · FACTORY RATE', '#c2185b'],
-  ['તાપી કિનારે', 'EVENINGS ON THE TAPI', '#0d5a6b'],
-];
-
-export function bannerTexture([title, sub, background]) {
-  const [c, g] = canvas(1024, 160);
-  g.fillStyle = background;
-  g.fillRect(0, 0, 1024, 160);
-  g.fillStyle = 'rgba(255,255,255,.16)';
-  for (let x = 0; x < 1024; x += 64) g.fillRect(x, 0, 30, 160); // printed-cloth stripes
-  g.strokeStyle = 'rgba(255,255,255,.92)';
-  g.lineWidth = 6;
-  g.strokeRect(10, 10, 1004, 140);
-  g.fillStyle = '#fff';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = '800 64px "Nirmala UI", system-ui, sans-serif';
-  g.fillText(title, 512, 58, 960);
-  g.font = '700 34px system-ui, sans-serif';
-  g.fillStyle = 'rgba(255,255,255,.88)';
-  g.fillText(sub, 512, 122, 960);
-  const t = texture(c);
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  return t;
 }
 
 // A painted signboard with a real name on it.

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { eatery, golfRange, trampolinePark } from './food.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { spawn, flatten, footprint } from './assets.js';
-import { makeTextures, signTexture, BANNERS, bannerTexture } from './textures.js';
+import { makeTextures, signTexture } from './textures.js';
 import { PLACES, project } from './places.js';
 
 export const LAND = 0, WATER = 1, ROAD = 2, SOLID = 3;
@@ -324,14 +324,6 @@ export async function loadCity(scene, { radius }) {
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4f37, roughness: 1 });
   const signGeo = new THREE.PlaneGeometry(1, 1);
   const postGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6).translate(0, 1.3, 0);
-  // shared across every tile: the road banners and the cone of light under
-  // each street lamp after dark (opacity follows setNight)
-  const bannerMats = BANNERS.map((b) => new THREE.MeshBasicMaterial({ map: bannerTexture(b), side: THREE.DoubleSide }));
-  const lampGlowMat = new THREE.MeshBasicMaterial({
-    color: 0xffc98a, transparent: true, opacity: 0, depthWrite: false,
-    blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-  });
-  const lampGlowGeo = new THREE.ConeGeometry(2.6, 7, 12, 1, true).translate(0, 3.6, 1.3);
 
   const white = new THREE.Color(1, 1, 1);
   const palette = ['#f3eee2', '#efe6d0', '#e9d3ae', '#f2d9c9', '#d9e4e6', '#dfe8d4', '#f6f3ec', '#e4b9a0', '#cfd6db', '#f0dfae'].map((c) => new THREE.Color(c));
@@ -484,31 +476,6 @@ export async function loadCity(scene, { radius }) {
       box(m.plain, cx, top + 2.5, cz, size * 0.6, 1.1, size * 0.6, ang, id % 4 ? tankBlack : tankWhite);
       if (id % 11 === 0) box(m.plain, cx + Math.cos(ang) * size, top + 2.2, cz + Math.sin(ang) * size, size * 1.5, 0.14, size * 1.4, ang, tarp);
     }
-    // a striped awning over the shopfront, the way every Surti bazaar shades itself
-    if (commercial && longest > 4 && id % 3) {
-      const inward = area > 0 ? 1 : -1;
-      const ox = Math.sin(ang) * 0.95 * inward, oz = -Math.cos(ang) * 0.95 * inward;
-      const awningCols = ['#c0392b', '#1e7a5a', '#2456a6', '#d98a1f', '#7a2f7a'].map((c) => new THREE.Color(c));
-      const stripes = Math.max(4, Math.round(longest / 1.1));
-      for (let sIdx = 0; sIdx < stripes; sIdx++) {
-        const along = (sIdx + 0.5) / stripes - 0.5;
-        box(m.plain, (ax + bx) / 2 + ox + Math.cos(ang) * along * longest * 0.94, ground - 0.55,
-          (az + bz) / 2 + oz + Math.sin(ang) * along * longest * 0.94,
-          (longest * 0.94) / stripes, 0.09, 1.9, ang, sIdx % 2 ? white : awningCols[id % awningCols.length]);
-      }
-    }
-    // rooftop solar panels and the odd dish antenna, next to the water tank
-    if (Math.abs(area) > 55 && inPolygon(pts, cx, cz)) {
-      if (id % 4 === 0) {
-        const panel = new THREE.Color('#1d3a5f');
-        for (let sIdx = -1; sIdx <= 1; sIdx++) {
-          box(m.plain, cx + Math.cos(ang) * sIdx * 2.1, top + 0.55, cz + Math.sin(ang) * sIdx * 2.1, 1.9, 0.1, 1.3, ang + 0.35, panel);
-        }
-      } else if (id % 5 === 0) {
-        box(m.plain, cx + 1.6, top + 0.8, cz + 1.2, 0.12, 1.6, 0.12, ang, tankBlack);
-        box(m.plain, cx + 1.6, top + 1.75, cz + 1.2, 0.95, 0.08, 0.95, ang + 0.6, tankWhite);
-      }
-    }
     // projecting slabs over the longest frontage give the walls some depth
     if (longest > 4 && floors > 1 && floors < 9 && id % 2) {
       const inward = area > 0 ? 1 : -1;
@@ -598,8 +565,7 @@ export async function loadCity(scene, { radius }) {
     const trees = [], palms = [], lamps = [], parked = { auto: [], scooter: [], car: [], bicycle: [] };
 
     const roads = data.r.map(([w, name, bridge, flat, oneway]) => ({ w: w / 10, name, bridge, oneway, pts: pairs(flat) }));
-    const dividers = new Set(), stops = [], banners = [];
-    let carts = 0;
+    const dividers = new Set(), stops = [];
     for (const road of roads) stampRoad(road.pts, road.w);
     const standing = data.b.filter((b) => !isCleared(b));
     for (const b of standing) stampSolid(pairs(b[2], 10));
@@ -633,45 +599,6 @@ export async function loadCity(scene, { radius }) {
         for (let d = 6; d < len; d += 9) {
           const x = ax + dx * d, z = az + dz * d;
           const step = Math.round(d / 9);
-          // speed breakers on the smaller streets, painted yellow and black
-          if (w >= 5 && w < 11 && !bridge && hash(x + 99.5, z - 41.2) < 0.007) {
-            const seg = w / 5;
-            for (let sIdx = -2; sIdx <= 2; sIdx++) {
-              box(m.plain, x - dz * sIdx * seg, 0.09, z + dx * sIdx * seg, 0.85, 0.14, seg,
-                Math.atan2(dz, dx), sIdx % 2 ? kerbDark : kerbPaint);
-            }
-          }
-          // a banner strung across the big roads, Surti style
-          if (major && w >= 9 && !bridge && banners.length < 2 && hash(x * 0.37 + 7, z * 0.37) < 0.01 && !cleared(x, z, 10)) {
-            banners.push([x, z, Math.atan2(dx, dz), Math.min(19, w + 5), (hash(z, x) * bannerMats.length) | 0]);
-          }
-          // a chai / locho cart on the footpath where the shops are
-          if (carts < 2 && data.s.length > 3 && w >= 5 && w < 12 && !bridge && hash(x - 63.1, z + 18.7) < 0.012) {
-            const side = hash(z + 5, x) < 0.5 ? -1 : 1;
-            const off = side * (w / 2 + 2.4);
-            const cxp = x - dz * off, czp = z + dx * off;
-            if (cellAt(cxp, czp) === LAND && !cleared(cxp, czp, 4)) {
-              carts++;
-              const facing = Math.atan2(-dz * side, dx * side);
-              const stall = spawn('stall');
-              stall.position.set(cxp, 0, czp);
-              stall.rotation.y = facing;
-              stall.scale.setScalar(0.95);
-              detail.add(stall);
-              const vendor = spawn('vendor');
-              vendor.position.set(cxp + dz * side * 1.1, 0, czp - dx * side * 1.1);
-              vendor.rotation.y = facing;
-              detail.add(vendor);
-              const words = ['ચા', 'લોચો', 'ભજિયા', 'પાન', 'કોલ્ડ કોકો', 'ખમણ'];
-              const board = new THREE.Mesh(signGeo, new THREE.MeshBasicMaterial({
-                map: signTexture(words[(hash(cxp, czp) * words.length) | 0], '#a62c25'), side: THREE.DoubleSide,
-              }));
-              board.scale.set(2.2, 0.5, 1);
-              board.position.set(cxp - dz * side * 0.9, 2.85, czp + dx * side * 0.9);
-              board.rotation.y = facing;
-              detail.add(board);
-            }
-          }
           // a one-way road has its kerb on the left only; the right is the median
           for (const side of oneway ? [-1] : [-1, 1]) {
             const roll = hash(x * side, z);
@@ -692,17 +619,6 @@ export async function loadCity(scene, { radius }) {
     }
 
     buildDividers(m, data.d || [], dividers, trees);
-    // zebra crossings where the signals stand
-    const zebra = new THREE.Color('#e9e5d8');
-    for (const arms of data.j || []) {
-      for (const [x, z, dx, dz, w] of arms) {
-        if (w < 6) continue;
-        const cxp = x - dx * 2.4, czp = z - dz * 2.4;
-        for (let off = -w / 2 + 0.7; off < w / 2 - 0.4; off += 1.25) {
-          box(m.plain, cxp - dz * off, 0.1, czp + dx * off, 2.9, 0.025, 0.62, Math.atan2(dz, dx), zebra);
-        }
-      }
-    }
     const shopping = data.s.length > 3;
     for (const b of standing) addBuilding(m, b, shopping || hash(b[1], 3) < 0.3);
 
@@ -743,21 +659,6 @@ export async function loadCity(scene, { radius }) {
     signs(detail, data);
     nameBoards(detail, data);
     buildSignals(detail, data.j || [], stops);
-    // cones of lamplight, visible only after dark (see setNight)
-    if (lamps.length) instances(detail, lampGlowGeo, lampGlowMat, lamps, false);
-    for (const [x, z, rot, width, mat] of banners) {
-      const banner = new THREE.Mesh(signGeo, bannerMats[mat]);
-      banner.scale.set(width, width * 0.156, 1);
-      banner.position.set(x, 6.4, z);
-      banner.rotation.y = rot;
-      detail.add(banner);
-      for (const end of [-1, 1]) {
-        const pole = new THREE.Mesh(signalPole, signalDark);
-        pole.scale.y = 1.75;
-        pole.position.set(x + Math.cos(rot) * end * (width / 2), 0, z - Math.sin(rot) * end * (width / 2));
-        detail.add(pole);
-      }
-    }
     scene.add(group);
     return { group, detail, touched, obstacles, dividers, stops, x: (i + 0.5) * TILE, z: (j + 0.5) * TILE, roads };
   }
@@ -766,9 +667,8 @@ export async function loadCity(scene, { radius }) {
     scene.remove(tile.group);
     tile.group.traverse((o) => {
       if (o.isInstancedMesh) o.dispose();
-      else if (o.isMesh && ![signGeo, postGeo, lampBall, signalPole, signalBox, lampGlowGeo].includes(o.geometry)) o.geometry.dispose();
-      // banner materials are shared by every tile; signboards are per-tile
-      if (o.material?.isMeshBasicMaterial && o.material.map && !bannerMats.includes(o.material)) { o.material.map?.dispose(); o.material.dispose(); }
+      else if (o.isMesh && ![signGeo, postGeo, lampBall, signalPole, signalBox].includes(o.geometry)) o.geometry.dispose();
+      if (o.material?.isMeshBasicMaterial && o.material.map) { o.material.map?.dispose(); o.material.dispose(); }
     });
     for (const k of tile.touched) {
       const n = nodes.get(k);
@@ -1132,11 +1032,6 @@ export async function loadCity(scene, { radius }) {
     },
     setNight(amount) {
       for (const m of windowMats) m.emissiveIntensity = amount;
-      lampGlowMat.opacity = Math.min(0.16, amount * 0.13);
-      // the Tapi darkens and picks up the city lights after sunset
-      const k = Math.min(1, amount);
-      water.material.color.setRGB(0.36 - k * 0.2, 0.45 - k * 0.22, 0.41 - k * 0.12);
-      water.material.emissive.setRGB(k * 0.05, k * 0.045, k * 0.02);
     },
     obstaclesNear(x, z) {
       const out = [];
