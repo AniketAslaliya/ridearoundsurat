@@ -62,7 +62,9 @@ export function createGame(city, { onTarget, onToast, onChime }) {
       if (metres > 25) { add(metres / 5); metres = 0; }
       game.damage = Math.max(0, game.damage - dt * 2.5);
       const m = game.mission;
-      if (!m) {
+      if (game.busy) {
+        // a delivery or a challenge has the mission panel
+      } else if (!m) {
         if (trail.length && (wait -= dt) <= 0) begin(player);
       } else {
         m.time -= dt;

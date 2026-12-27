@@ -13,11 +13,12 @@ export const wallet = {
   missions: saved.missions || 0,
   owned: saved.owned || [],
   tasted: saved.tasted || [], // dishes eaten around the city
+  stamps: saved.stamps || [], // food passport
   taken: new Set(saved.day === today ? saved.taken : []), // stones come back the next day
   save() {
-    const { diamonds, found, missions, owned, tasted } = this;
+    const { diamonds, found, missions, owned, tasted, stamps } = this;
     try {
-      localStorage.setItem('surat-wallet', JSON.stringify({ diamonds, found, missions, owned, tasted, day: today, taken: [...this.taken].slice(-3000) }));
+      localStorage.setItem('surat-wallet', JSON.stringify({ diamonds, found, missions, owned, tasted, stamps, day: today, taken: [...this.taken].slice(-3000) }));
     } catch { /* private window */ }
   },
   earn(n) { this.diamonds += n; this.found += n; this.save(); },

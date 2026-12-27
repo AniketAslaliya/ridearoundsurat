@@ -50,6 +50,7 @@ export const ITEMS = {
     { id: 'crown', icon: '👑', name: 'Diamond crown', price: 120, text: 'For the king of Diamond City' },
   ],
   diamond: [
+    { id: 'cut', icon: '💠', name: 'Cut a rough stone', price: 3, text: 'Cut 8 facets well and sell it for up to 12 diamonds', cut: true },
     { id: 'magnet', icon: '🧲', name: 'Jeweller’s magnet', price: 40, text: 'Pick up diamonds from 7 m away' },
     { id: 'engine', icon: '⚙️', name: 'Polished engine', price: 60, text: 'Top speed up 15%, forever' },
   ],
@@ -95,7 +96,7 @@ const THEMES = {
   trampoline: { wall: 0x2a2d4a, floor: 0x1b1d30, goods: [0xe5226b, 0x1fb5d8, 0xf4be2c] },
 };
 
-export function createShop({ onBuy, onLeave, onPlay }) {
+export function createShop({ onBuy, onLeave, onPlay, onCut }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 60);
   scene.background = new THREE.Color(0x2a1d33);
@@ -205,17 +206,18 @@ export function createShop({ onBuy, onLeave, onPlay }) {
     const list = $('shop-items');
     list.innerHTML = '';
     for (const item of ITEMS[kind]) {
-      const owned = !item.boost && wallet.owned.includes(item.id);
+      const owned = !item.boost && !item.cut && wallet.owned.includes(item.id);
       const b = document.createElement('button');
       b.innerHTML = `<i>${item.icon}</i><span><b>${item.name}</b><small>${item.text}</small></span><em>${owned ? 'Owned ✓' : `💎 ${item.price}`}</em>`;
       b.disabled = owned || wallet.diamonds < item.price;
       b.onclick = () => {
         if (item.play) return startMeter();
+        if (item.cut) return onCut();
         if (!wallet.spend(item.price)) return;
         if (!item.boost) wallet.owned.push(item.id);
         else if (!wallet.tasted.includes(item.id)) wallet.tasted.push(item.id);
         wallet.save();
-        onBuy(item);
+        onBuy(item, kind);
         furnish(THEMES[kind] || THEMES[kind === 'coffee' ? 'cafe' : 'food']);
         if (item.boost && kind !== 'food' && kind !== 'cafe') { // what you ordered arrives
           served = dishModel(item.id === 'chai' ? 'coffee' : item.id === 'sosyo' ? 'coco' : kind);
@@ -258,6 +260,7 @@ export function createShop({ onBuy, onLeave, onPlay }) {
 
   return {
     hit,
+    refresh: () => kind && menu(),
     get open() { return kind !== null; },
     scene,
     camera,

@@ -190,3 +190,29 @@ button.on { border-color: var(--haldi); background: #3a2f78; }
 #chat-options button { font-size: 12px; padding: 6px 10px; }
 #announce { position: fixed; top: calc(9vh + 10px); left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); background: rgba(20, 18, 48, .82); border: 2px solid var(--haldi); border-radius: 14px; padding: 10px 14px; text-align: center; font-size: 14px; z-index: 6; pointer-events: none; animation: announce-in .5s; }
 @keyframes announce-in { from { opacity: 0; } }
+
+/* ---------- play menu, passport, challenge, cutting, kites */
+.menu button { display: flex; width: 100%; align-items: center; gap: 12px; text-align: left; margin-bottom: 6px; background: rgba(255, 255, 255, .09); }
+.menu i { font-style: normal; font-size: 26px; }
+.menu small { display: block; opacity: .7; font-size: 12px; }
+.modal h4 { margin: 10px 0 8px; }
+.row-buttons.wrap { flex-wrap: wrap; }
+.row-buttons.wrap button { font-size: 13px; background: rgba(255, 255, 255, .1); }
+#passport-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.stamp { padding: 6px 2px; background: rgba(255, 255, 255, .06); opacity: .45; }
+.stamp.got { opacity: 1; background: rgba(229, 34, 107, .4); border-color: var(--haldi); }
+.stamp i { display: block; font-style: normal; font-size: 24px; }
+.stamp b { display: block; font-size: 11px; line-height: 1.2; }
+.stamp small { display: block; font-size: 10px; opacity: .7; }
+#result-time { font-size: 52px; font-weight: 900; color: var(--haldi); font-variant-numeric: tabular-nums; }
+#cut-canvas { max-width: 100%; }
+#kite { position: fixed; inset: 0; z-index: 6; }
+#kite-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.kite-top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; pointer-events: none; }
+.kite-top > * { pointer-events: auto; }
+.kite-top b { background: var(--panel); border-radius: 12px; padding: 8px 12px; font-variant-numeric: tabular-nums; }
+#kite-note { position: absolute; top: 64px; left: 12px; right: 12px; text-align: center; font-weight: 800; font-size: clamp(16px, 3vw, 26px); text-shadow: 0 2px 6px #000; pointer-events: none; }
+.kite-bottom { position: absolute; right: 16px; bottom: 30px; display: flex; gap: 8px; }
+#kite-pull { min-height: 64px; touch-action: none; }
+.kite-help { position: absolute; left: 12px; bottom: 8px; text-shadow: 0 1px 3px #000; pointer-events: none; }
+@media (max-width: 700px) { #kite-note { top: 118px; } }

@@ -16,6 +16,10 @@ import { ARRIVALS } from './arrival.js';
 import { startAudio, setMuted, updateAudio, horn, shout, chime, trainHorn, crashSound, sparkle } from './audio.js';
 import { createDiamonds, wallet } from './diamonds.js';
 import { createShop } from './shop.js';
+import { createPassport } from './passport.js';
+import { createActivities, readChallenge, ROUTES } from './activities.js';
+import { createSkyKites, createKiteFight } from './kites.js';
+import { createCutting } from './cutting.js';
 import { createLeaderboard } from './leaderboard.js';
 import { initOnboarding, greeting } from './onboarding.js';
 import { initSupport } from './support.js';
@@ -62,6 +66,7 @@ const player = { mode: 'walk', pos: new THREE.Vector3(), heading: 0, speed: 0, l
 let target = null, route = [], routeTimer = 0, nearby = null, boatDock = null, lastMode = 'scooter';
 let toastTimer = 0, cooldown = 0, slow = 0, thrown = null;
 let gems, shop, leaders, parked = null, boostTime = 0;
+let passport, activities, skyKites, kiteFight, cutting, challenge = null;
 
 function applyTime(name) {
   state.time = name;
@@ -103,12 +108,13 @@ function setMode(mode) {
 function chooseMode(mode) {
   if (!running || cinematic) return;
   if (player.mode === 'boat') return toast('Return the boat first (press E)');
+  if (activities.racing) return toast('No changing rides in a challenge');
   setMode(mode);
 }
 
 // Get off and leave the vehicle where it is, or climb onto one nearby.
 function mount() {
-  if (cinematic || thrown) return;
+  if (cinematic || thrown || activities.racing) return;
   if (player.mode === 'boat') return toast('Press E to bring the boat back');
   if (player.mode !== 'walk') {
     if (Math.abs(player.speed) > 4) return toast('Slow down before getting off');
@@ -174,10 +180,12 @@ function setTarget(place) {
 
 const actions = {
   guide(p) {
+    activities.stop();
     game.goTo(p, player);
     toast(`Follow the yellow arrow to ${p.name}`);
   },
   async jump(p) {
+    activities.stop();
     $('fade').classList.add('on');
     await city.ready(p.pos.x, p.pos.z);
     moveTo(p);
@@ -191,7 +199,7 @@ function interact() {
     setMode(lastMode);
     return toast('Back on the bank');
   }
-  if (!nearby) return;
+  if (!nearby || activities.racing) return;
   chime();
   markVisited(nearby);
   renderPlaces(city, actions);
@@ -222,6 +230,7 @@ function crash(speed, dirX, dirZ) {
   crashSound(speed);
   navigator.vibrate?.(Math.min(200, Math.round(speed * 8)));
   const points = game.hit(speed);
+  activities.hit(speed);
   if (speed < 6) return;
   for (const id of ['flash', 'boom']) {
     $(id).classList.remove('go');
@@ -294,6 +303,12 @@ function endArrival() {
   const place = city.places.find((p) => p.id === a.place);
   moveTo(place, state.mode);
   game.start(state.vibe);
+  if (challenge) { // came in through a friend's link
+    $('announce').hidden = true; // keep the countdown readable
+    activities.race(challenge.route, challenge);
+    challenge = null;
+    return chime();
+  }
   showPanel(place.name, place.gu, `${greeting()} ${place.info} Your first mission is on its way.`);
   setTimeout(() => ($('card').hidden = true), 9000);
   chime();
@@ -328,10 +343,16 @@ const keyActions = {
   KeyH: () => horn(player.mode),
   KeyM: () => ($('places').hidden = !$('places').hidden),
   KeyP: () => !cinematic && shareRide(),
-  KeyN: () => !cinematic && game.skip(player),
+  KeyN: () => !cinematic && skipMission(),
+  KeyJ: () => !cinematic && openPlay(),
   KeyR: () => !cinematic && recover(),
   KeyT: () => applyTime(TIMES[(TIMES.indexOf(state.time) + 1) % TIMES.length]),
-  Escape: () => { shop.leave(); for (const id of ['card', 'places', 'support', 'connect', 'leaders', 'chat']) $(id).hidden = true; },
+  Escape: () => {
+    if (!$('cutter').hidden) return cutting.close();
+    kiteFight.leave();
+    shop.leave();
+    for (const id of ['card', 'places', 'support', 'connect', 'leaders', 'chat', 'play-menu', 'passport', 'result']) $(id).hidden = true;
+  },
   Enter: () => cinematic && endArrival(),
   KeyF: () => mount(),
   KeyU: () => uTurn(),
@@ -342,6 +363,24 @@ const keyActions = {
   Digit4: () => chooseMode('auto'),
   Digit5: () => chooseMode('car'),
 };
+
+// ------------------------------------------------------------- things to do
+function skipMission() {
+  if (activities.busy) return activities.stop('Cancelled');
+  game.skip(player);
+}
+
+function openPlay() {
+  $('skykites-state').textContent = skyKites.group.visible ? 'On · tap to clear the sky' : 'Off · tap for Uttarayan';
+  $('play-menu').hidden = false;
+}
+
+function flyKite() {
+  if (activities.racing) activities.stop();
+  $('play-menu').hidden = true;
+  $('hud').hidden = true;
+  kiteFight.enter();
+}
 
 // ------------------------------------------------------------- frame
 const clock = new THREE.Timer();
@@ -429,7 +468,7 @@ function updateHud(dt) {
 }
 
 function ride(dt, realDt) {
-  const i = thrown ? { x: 0, y: 0, boost: false, brake: true } : input.read();
+  const i = thrown || activities.frozen ? { x: 0, y: 0, boost: false, brake: true } : input.read();
   cooldown -= realDt;
   const before = Math.sign(player.speed || 1);
   boostTime = Math.max(0, boostTime - realDt);
@@ -459,6 +498,8 @@ function ride(dt, realDt) {
   updateAudio(player.mode, player.speed, realDt, { skid: player.skid, night: state.time === 'night' });
   traffic.update(player, time, dt, (kind) => (kind === 'shout' ? shout() : horn(kind, 0.5)));
   game.update(player, dt);
+  activities.update(realDt, time);
+  skyKites.update(player.pos, time);
   const got = gems.update(player, time, realDt, wallet.owned.includes('magnet'));
   if (got) {
     sparkle(got > 1);
@@ -491,6 +532,9 @@ function frame() {
     if ($('caption').textContent !== caption) $('caption').textContent = caption;
     updateAudio(cinematic.sound, 14, realDt);
     if (cinematic.t >= cinematic.duration) endArrival();
+  } else if (running && kiteFight.open) {
+    kiteFight.update(input, time, realDt);
+    return updateAudio('walk', 0, realDt);
   } else if (running && shop.open) {
     shop.update(input, time, realDt, camera.aspect);
     updateAudio('walk', 0, realDt);
@@ -530,10 +574,13 @@ async function boot() {
   gems = createDiamonds(scene, city);
   leaders = createLeaderboard();
   shop = createShop({
-    onBuy(item) {
+    onBuy(item, kind) {
       chime();
-      if (item.boost) boostTime = item.boost;
+      if (!item.boost) return;
+      boostTime = item.boost;
+      passport.stamp(item, kind);
     },
+    onCut: () => cutting.start(),
     onPlay(won) {
       if (won) sparkle(won > 2);
       else crashSound(3);
@@ -543,7 +590,12 @@ async function boot() {
       setMode(player.mode); // puts on anything just bought
     },
   });
-  input = createInput(canvas, { key: (code) => running && (!shop.open || code === 'Escape') && keyActions[code]?.() });
+  passport = createPassport({ toast, guide: actions.guide });
+  activities = createActivities({ scene, city, player, game, toast, setTarget, teleport: moveTo, setMode, chime });
+  skyKites = createSkyKites(scene);
+  kiteFight = createKiteFight({ onLeave: () => ($('hud').hidden = false) });
+  cutting = createCutting({ onDone: () => shop.refresh() });
+  input = createInput(canvas, { key: (code) => running && (!(shop.open || kiteFight.open) || code === 'Escape') && keyActions[code]?.() });
   renderPlaces(city, actions);
   askCoffee = initSupport();
 
@@ -564,7 +616,19 @@ async function boot() {
   click('btn-time', keyActions.KeyT);
   click('btn-share', shareRide);
   click('btn-horn', () => horn(player.mode));
-  click('mission-skip', () => game.skip(player));
+  click('mission-skip', skipMission);
+  click('btn-play', openPlay);
+  click('play-passport', () => { $('play-menu').hidden = true; passport.show(city); });
+  click('play-deliver', () => { $('play-menu').hidden = true; activities.deliver(); });
+  click('play-kite', flyKite);
+  click('play-cut', () => { $('play-menu').hidden = true; actions.guide(city.places.find((p) => p.id === 'polisher')); });
+  click('play-skykites', () => { skyKites.group.visible = !skyKites.group.visible; openPlay(); });
+  ROUTES.forEach((route, i) => {
+    const b = document.createElement('button');
+    b.textContent = route.name;
+    b.onclick = () => { $('play-menu').hidden = true; b.blur(); activities.race(i); };
+    $('routes').append(b);
+  });
   click('btn-reset', recover);
   click('btn-board', () => leaders.show());
   click('btn-mount', mount);
@@ -578,6 +642,15 @@ async function boot() {
   });
 
   initOnboarding(city, { onTime: applyTime, onStart: start });
+  challenge = readChallenge();
+  if (challenge) {
+    const b = $('accept');
+    b.textContent = `⚔️ Beat ${challenge.by}: ${ROUTES[challenge.route].name} in ${challenge.time}s`;
+    b.hidden = false;
+    b.onclick = () => { state.mode = challenge.mode; start(); };
+    $('enter').addEventListener('click', () => (challenge = null));
+    $('again').addEventListener('click', () => (challenge = null), true);
+  }
   startPresence(({ online, visits }) => {
     for (const el of document.querySelectorAll('.online')) {
       el.textContent = `🟢 ${online} riding now · ${visits.toLocaleString('en-IN')} visits`;
@@ -587,7 +660,7 @@ async function boot() {
   renderer.setAnimationLoop(frame);
 
   if (import.meta.env.DEV) {
-    window.surat = { city, player, state, game, scene, camera, start, endArrival, actions, renderer, traffic, get cinematic() { return cinematic; } };
+    window.surat = { city, player, activities, kiteFight, shop, wallet, gems, state, game, scene, camera, start, endArrival, actions, renderer, traffic, get cinematic() { return cinematic; } };
   }
 }
 

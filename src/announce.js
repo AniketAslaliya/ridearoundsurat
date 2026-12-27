@@ -6,7 +6,7 @@ const WELCOME = {
   train: ['Attention please. You are arriving at Surat Junction.', 'Passengers, this is Surat. Please mind the gap.', 'The train is pulling into the Diamond City.'],
   bus: ['Surat bus station. Everybody down, please.', 'Last stop, Surat. Collect your bags.', 'You have reached the Diamond City by road.'],
 };
-export const SIGNATURE = 'Enjoy the good taste of Flowjo. Come on.';
+export const SIGNATURE = 'Enjoy the good taste of locho. Come on.';
 const SPECIALS = [
   'Today’s special: oil locho at Gopal Locho. Surat eats it for breakfast.',
   'Diamonds are hiding on the streets. Collect them and buy yourself a crown.',

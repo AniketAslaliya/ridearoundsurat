@@ -34,6 +34,7 @@
         </div>
         <button id="enter" class="primary">Enter the city →</button>
         <button id="again" class="quiet" hidden></button>
+        <button id="accept" class="primary" hidden></button>
         <div class="online" hidden></div>
       </div>
       <footer>
@@ -60,6 +61,7 @@
     <div id="stats"><span>⭐ <b id="score">0</b></span><span>💥 <b id="crash-count">0</b></span><span>💎 <b id="gem-count">0</b></span><div class="bar"><i id="damage"></i></div></div>
     <div id="mission" hidden><small>MISSION</small><b id="mission-title"></b><span id="mission-meta"></span><button id="mission-skip" title="Another mission (N)">↻</button></div>
     <div id="tools">
+      <button id="btn-play" title="Play (J)">🎮</button>
       <button id="btn-places" title="Places (M)">📍 <span id="stamps"></span></button>
       <button id="btn-time" title="Time of day (T)">🌤</button>
       <button id="btn-board" title="Leaderboard (L)">🏆</button>
@@ -83,7 +85,7 @@
     <div id="places" hidden><h3>Surat passport</h3><div id="place-list"></div></div>
     <button id="btn-horn" title="Horn (H)">📣</button>
     <div id="pad"><div id="knob"></div></div>
-    <div id="help">WASD / arrows · Shift boost · Space brake · E interact · F on/off · U turn back · L leaders · H horn · 1–5 ride · M places · N mission · P photo · R unstick</div>
+    <div id="help">WASD / arrows · Shift boost · Space brake · E interact · F on/off · U turn back · J play · L leaders · H horn · 1–5 ride · M places · N mission · P photo · R unstick</div>
     <div class="online" id="online-hud" hidden></div>
     <div id="credit">Ride Around Surat · by Aniket Aslaliya · © OpenStreetMap, Overture</div>
   </div>
@@ -96,6 +98,66 @@
       <div id="shop-items"></div>
       <small id="shop-note"></small>
     </div>
+  </div>
+
+  <div id="play-menu" class="modal" hidden>
+    <div>
+      <button data-close="play-menu" class="x" aria-label="Close">✕</button>
+      <h3>Play Surat 🎮</h3>
+      <div class="menu">
+        <button id="play-passport"><i>📒</i><span><b>Food Passport</b><small>Stamp every Surti dish, then share it</small></span></button>
+        <button id="play-deliver"><i>🛵</i><span><b>Food delivery</b><small>Get it there hot, without crashing</small></span></button>
+        <button id="play-kite"><i>🪁</i><span><b>Uttarayan kite fight</b><small>Cross strings and shout Kaypo che!</small></span></button>
+        <button id="play-cut"><i>💠</i><span><b>Cut a diamond</b><small>Ride to the workshop in Mahidharpura</small></span></button>
+        <button id="play-skykites"><i>🌤</i><span><b>Kites in the sky</b><small id="skykites-state"></small></span></button>
+      </div>
+      <h4>Challenge a friend ⚔️</h4>
+      <div id="routes" class="row-buttons wrap"></div>
+    </div>
+  </div>
+
+  <div id="passport" class="modal" hidden>
+    <div>
+      <button data-close="passport" class="x" aria-label="Close">✕</button>
+      <h3>Surti Food Passport</h3>
+      <p id="passport-title"></p>
+      <div id="passport-grid"></div>
+      <p>Tap a faded stamp to be guided there.</p>
+      <button id="passport-share" class="primary">Share my passport</button>
+    </div>
+  </div>
+
+  <div id="result" class="modal" hidden>
+    <div>
+      <button data-close="result" class="x" aria-label="Close">✕</button>
+      <h3 id="result-title"></h3>
+      <div id="result-time"></div>
+      <p id="result-note"></p>
+      <button id="result-send" class="primary">⚔️ Challenge a friend</button>
+      <p><button id="result-again" class="quiet">Ride it again</button></p>
+    </div>
+  </div>
+
+  <div id="cutter" class="modal" hidden>
+    <div>
+      <button id="cut-close" class="x" aria-label="Close">✕</button>
+      <h3>Diamond cutting 💠</h3>
+      <canvas id="cut-canvas" width="280" height="280"></canvas>
+      <p id="cut-note" aria-live="polite"></p>
+      <button id="cut-go" class="primary">Cut!</button>
+      <button id="cut-again" hidden>Another stone (💎 3)</button>
+    </div>
+  </div>
+
+  <div id="kite" hidden>
+    <canvas id="kite-canvas"></canvas>
+    <div class="kite-top"><b id="kite-score"></b><button id="kite-leave">Leave terrace (Esc)</button></div>
+    <div id="kite-note" aria-live="polite"></div>
+    <div class="kite-bottom">
+      <button id="kite-again" class="primary" hidden>Fly again</button>
+      <button id="kite-pull" class="primary">Hold to pull (Space)</button>
+    </div>
+    <small class="kite-help">Steer with WASD / arrows, or drag on the sky</small>
   </div>
 
   <div id="leaders" class="modal" hidden>
