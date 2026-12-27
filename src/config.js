@@ -6,6 +6,7 @@ export const CONFIG = {
   upiId: 'aniketaslaliya@oksbi',
   coffeeAmount: 300, // suggested amount in rupees
   coffeeAfterSeconds: 100, // riding time before the gentle ask
+  chatAfterSeconds: 300, // one invitation to chat during a long ride
 
   // "Connect with me"
   links: {

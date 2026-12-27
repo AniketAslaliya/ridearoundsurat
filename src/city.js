@@ -1,5 +1,6 @@
 // The real city at 1:1: streams 400 m tiles of Surat's buildings and streets around the rider.
 import * as THREE from 'three';
+import { eatery, golfRange, trampolinePark } from './food.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { spawn, flatten, footprint } from './assets.js';
 import { makeTextures, signTexture } from './textures.js';
@@ -175,6 +176,12 @@ export function makeRouter(roads) {
 }
 
 // ------------------------------------------------------------ the city
+// sand, where the rider stands, and which way the sea is
+const BEACH = {
+  dumas: { sand: [[-9100, 9290], [-8700, 9400], [-7990, 9660], [-7600, 9820]], stand: [-7990, 9600], sea: [-8050, 9800] },
+  suvali: { sand: [[-15480, -900], [-15450, 330], [-15500, 1500]], stand: [-15440, 330], sea: [-15700, 330] },
+};
+
 export async function loadCity(scene, { radius }) {
   const base = await (await fetch('city/base.json')).json();
   const TILE = base.tile, N = TILE / CELL;
@@ -207,7 +214,8 @@ export async function loadCity(scene, { radius }) {
     }
     return g;
   };
-  const waters = [...base.water.map((w) => pairs(w)), [[-12000, 8500], [-8700, 9480], [-7600, 9900], [-6200, 11500], [-5800, 16000], [-12000, 16000]]];
+  const waters = [...base.water.map((w) => pairs(w)), [[-12000, 8500], [-8700, 9480], [-7600, 9900], [-6200, 11500], [-5800, 16000], [-12000, 16000]],
+    [[-20000, -4000], [-15590, -4000], [-15540, 400], [-15620, 4000], [-20000, 4000]]];
   const holes = base.holes.map((h) => pairs(h));
   const bounds = (p) => p.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [1e9, 1e9, -1e9, -1e9]);
   const waterBoxes = waters.map(bounds), holeBoxes = holes.map(bounds);
@@ -565,9 +573,11 @@ export async function loadCity(scene, { radius }) {
   }
 
   // ------------------------------------------------------------ streaming
+  const venues = [];
   const loaded = new Map(), pending = new Set();
   let queue = [], last = null;
   function update(x, z, range = radius) {
+    for (const v of venues) v.visible = Math.abs(v.position.x - x) < 700 && Math.abs(v.position.z - z) < 700;
     if (!last || Math.hypot(x - last.x, z - last.z) > 60 || range !== last.range) {
       last = { x, z, range };
       queue = [];
@@ -726,7 +736,7 @@ export async function loadCity(scene, { radius }) {
 
   places.forEach((place, index) => {
     const roads = near[index], { x, z } = place.target;
-    place.radius = place.food ? 10 : 30;
+    place.radius = 30;
     if (place.station) {
       // a straight stretch of platform track laid along the real line
       let best = null;
@@ -795,32 +805,59 @@ export async function loadCity(scene, { radius }) {
       add(spawn('boat'), found.wx, found.wz, Math.atan2(found.wx - found.x, found.wz - found.z) + Math.PI / 2);
       clearings.push({ x: found.x, z: found.z, r: 14 });
     } else if (place.beach) {
-      // dark Dumas sand between the road and the sea
+      const shore = BEACH[place.id];
       const sand = new Mesh();
-      ribbon(sand, [[-9100, 9290], [-8700, 9400], [-7990, 9660], [-7600, 9820]], 190, 0.04, new THREE.Color('#8b7a63'));
-      const strip = new THREE.Mesh(sand.geometry(), std({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
+      ribbon(sand, shore.sand, 190, 0.04, new THREE.Color('#8b7a63'));
+      const strip = new THREE.Mesh(sand.geometry(), std({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
       strip.receiveShadow = true;
       scene.add(strip);
-      place.pos = vec(-7990, 9600);
-      place.look = vec(-8050, 9800);
-      add(spawn('stall'), -7996, 9622, 2.9, 1.2);
-      add(spawn('vendor'), -7996, 9624, 2.9);
-      for (let i = 0; i < 26; i++) {
-        const x = -8140 + i * 12, z = 9610 + (x + 7990) * 0.36 + (i % 2) * 22;
-        if (Math.abs(x + 7996) > 10) add(spawn(i % 3 ? 'umbrella' : 'palm'), x, z, i);
+      const [bx, bz] = shore.stand, [sx, sz] = shore.sea;
+      const face = Math.atan2(sx - bx, sz - bz), ax = Math.cos(face), az = -Math.sin(face); // along the shore
+      place.pos = vec(bx, bz);
+      place.look = vec(sx, sz);
+      add(spawn('stall'), bx + ax * 9, bz + az * 9, face + Math.PI, 1.2);
+      add(spawn('vendor'), bx + ax * 9, bz + az * 9 + 0.5, face + Math.PI);
+      for (let i = -12; i <= 13; i++) {
+        const d = i * 12, out = 14 + (i & 1) * 20;
+        if (Math.abs(d) < 14) continue;
+        add(spawn(i % 3 ? 'umbrella' : 'palm'), bx + ax * d + Math.sin(face) * out, bz + az * d + Math.cos(face) * out, i);
       }
-      clearings.push({ x: -7990, z: 9620, r: 180 });
+      clearings.push({ x: bx, z: bz, r: 180 });
       place.radius = 60;
-    } else if (place.food) {
+    } else if (place.dish || place.shop || place.favourite) {
+      // a themed building with its name over the door, set back from the nearest street
       const road = nearestRoad(roads, x, z, 4) || { x, z };
-      const s = findSpot(road.x, road.z, 4);
+      const s = findSpot(road.x, road.z, 8);
       const rot = Math.atan2(road.x - s.x, road.z - s.z);
-      add(spawn('stall'), s.x, s.z, rot, 1.2);
-      add(spawn('vendor'), s.x - Math.sin(rot) * 1.6, s.z - Math.cos(rot) * 1.6, rot);
-      stampLandmark([[-1.5, -0.8], [1.5, -0.8], [1.5, 0.8], [-1.5, 0.8]].map(([a, b]) => [s.x + a, s.z + b]));
-      place.pos = vec(s.x + Math.sin(rot) * 4, s.z + Math.cos(rot) * 4);
+      const sn = Math.sin(rot), c = Math.cos(rot);
+      const at = (px, pz) => [s.x + px * c + pz * sn, s.z - px * sn + pz * c];
+      let box = { x: 4.6, back: -3, front: 3.3 }, sign = 4.75, object;
+      if (place.shop === 'golf') { object = golfRange(); box = { x: 7, back: -5.6, front: 3.5 }; sign = 5.2; }
+      else if (place.shop === 'trampoline') { object = trampolinePark(); box = { x: 7, back: -5.5, front: 3.5 }; sign = 5.6; }
+      else if (place.dish) { object = eatery(place.dish); sign = 4.15; }
+      else {
+        object = spawn(place.model);
+        const b = footprint(place.model);
+        box = { x: b.max.x, back: b.min.z, front: b.max.z };
+      }
+      add(object, s.x, s.z, rot);
+      venues.push(object);
+      // the floor is walkable for play areas, solid for buildings
+      const back = place.shop === 'golf' || place.shop === 'trampoline' ? box.back + 0.8 : 0.9;
+      stampLandmark([at(-box.x, box.back), at(box.x, box.back), at(box.x, back), at(-box.x, back)]);
+      const board = new THREE.Mesh(signGeo, new THREE.MeshBasicMaterial({ map: signTexture(place.name, place.favourite ? '#a5761b' : '#7a2f7a') }));
+      add(board, ...at(0, box.front + 0.1), rot);
+      board.scale.set(place.dish ? 6.4 : 7.4, place.dish ? 1 : 1.25, 1);
+      board.position.y = sign;
+      const staff = at(1.9, 0);
+      add(spawn(place.shop === 'golf' || place.shop === 'trampoline' ? 'man' : 'vendor'), staff[0], staff[1], rot);
+      add(spawn('man'), ...at(-3.5, box.front + 0.2), rot + 2.3);
+      add(spawn('woman'), ...at(3.9, box.front + 0.4), rot - 2.3);
+      place.pos = vec(...at(0, box.front + 5));
       place.look = vec(s.x, s.z);
-      clearings.push({ x: s.x, z: s.z, r: 6 });
+      place.radius = 11;
+      const [vx, vz] = at(0, box.front + 13); // keep trees out of the view from the road
+      clearings.push({ x: s.x, z: s.z, r: 13 }, { x: place.pos.x, z: place.pos.z, r: 9 }, { x: vx, z: vz, r: 9 });
     } else {
       const scale = SIZE[place.model] || 1;
       const b = footprint(place.model);

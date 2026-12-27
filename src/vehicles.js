@@ -1,6 +1,7 @@
 // Vehicle handling, and animation of wheels and walking people.
 import { spawn } from './assets.js';
 import { WATER, SOLID } from './city.js';
+import { dress } from './shop.js';
 
 export const MODES = {
   walk: { label: 'On foot', gu: 'પગપાળા', icon: '🚶', max: 3.5, accel: 20, turn: 10, cam: 6.5, radius: 0.4 },
@@ -11,29 +12,45 @@ export const MODES = {
   boat: { label: 'Boat', gu: 'હોડી', icon: '⛵', max: 13, accel: 4, turn: 1.1, cam: 17, radius: 2, water: true },
 };
 
-export function makeRig(mode) {
-  if (mode === 'walk') return spawn('rider');
+export function makeRig(mode, mine = false) {
+  if (mode === 'walk') {
+    const walker = spawn('rider');
+    if (mine) dress(walker);
+    return walker;
+  }
   const rig = spawn(mode);
   const { seat } = MODES[mode];
   if (seat) {
     const driver = spawn('rider');
     driver.position.set(...seat);
     for (const c of driver.children) {
-      if (/_leg/.test(c.name)) c.rotation.x = -1.35;
-      if (/_arm/.test(c.name)) c.rotation.x = -0.9;
+      if (/_leg/.test(c.name)) { c.rotation.x = -1.35; bend(c, /_knee/, 1.35); }
+      if (/_arm/.test(c.name)) { c.rotation.x = -0.75; bend(c, /_elbow/, -0.55); }
     }
     driver.name = 'driver';
+    if (mine) dress(driver);
     rig.add(driver);
   }
   return rig;
 }
 
+// knees and elbows hang inside the leg and arm they belong to
+function bend(limb, joint, angle) {
+  const part = limb.children.find((c) => joint.test(c.name));
+  if (part) part.rotation.x = angle;
+}
+
 export function animateRig(rig, speed, time, dt) {
+  const moving = Math.abs(speed) > 0.3;
+  const beat = time * (4 + Math.abs(speed));
   for (const c of rig.children) {
     if (/_wheel_/.test(c.name)) c.rotation.x += (speed * dt) / 0.35;
     else if (/_(leg|arm)[LR]/.test(c.name)) {
-      const side = c.name.includes('L') === c.name.includes('_leg') ? 1 : -1;
-      c.rotation.x = Math.abs(speed) > 0.3 ? Math.sin(time * (4 + Math.abs(speed))) * 0.6 * side : 0;
+      const leg = c.name.includes('_leg');
+      const side = c.name.includes('L') === leg ? 1 : -1;
+      c.rotation.x = moving ? Math.sin(beat) * (leg ? 0.6 : 0.45) * side : 0;
+      if (leg) bend(c, /_knee/, moving ? Math.max(0, Math.cos(beat) * side) * 0.9 + 0.05 : 0);
+      else bend(c, /_elbow/, moving ? -0.25 - Math.min(0.9, Math.abs(speed) * 0.12) : -0.08);
     }
   }
 }
@@ -61,7 +78,7 @@ export function drive(city, player, input, camYaw, dt) {
     }
     player.speed = approach(player.speed, mag * spec.max * (input.boost ? 2.2 : 1), spec.accel * dt);
   } else {
-    const max = spec.max * (input.boost ? 1.4 : 1);
+    const max = spec.max * (input.boost ? 1.4 : 1) * (player.power || 1);
     const target = input.y > 0 ? input.y * max : input.y < 0 ? input.y * spec.max * 0.25 : 0;
     const reversing = player.speed && Math.sign(input.y) !== Math.sign(player.speed);
     const rate = input.brake ? spec.accel * 3 : input.y === 0 ? spec.accel * 0.5 : reversing ? spec.accel * 2.5 : spec.accel;

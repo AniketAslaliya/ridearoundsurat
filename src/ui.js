@@ -47,7 +47,7 @@ export function createMinimap(city) {
   city.major.forEach((r) => trace(major, r.pts));
   const canvas = $('minimap'), g = canvas.getContext('2d'), size = canvas.width, zoom = 0.42;
 
-  return function draw(player, route, target) {
+  return function draw(player, route, target, gems = []) {
     g.save();
     g.fillStyle = '#26302f';
     g.fillRect(0, 0, size, size);
@@ -74,13 +74,15 @@ export function createMinimap(city) {
       route.forEach((n, i) => g[i ? 'lineTo' : 'moveTo'](n.x, n.z));
       g.stroke();
     }
+    g.fillStyle = '#7fe4ff';
+    for (const d of gems) g.fillRect(d.x - 6, d.z - 6, 12, 12);
     const reach = (size / 2 - 10) / zoom;
     for (const p of city.places) {
       let dx = p.pos.x - player.pos.x, dz = p.pos.z - player.pos.z;
       const d = Math.hypot(dx, dz);
       if (p === target && d > reach) { dx *= reach / d; dz *= reach / d; }
       else if (d > reach * 1.3) continue;
-      g.fillStyle = p === target ? '#ffc629' : state.visited.has(p.id) ? '#6fdc8c' : p.food ? '#ff9a3c' : '#e5226b';
+      g.fillStyle = p === target ? '#ffc629' : state.visited.has(p.id) ? '#6fdc8c' : p.dish ? '#ff9a3c' : '#e5226b';
       g.beginPath();
       g.arc(player.pos.x + dx, player.pos.z + dz, (p === target ? 8 : 5.5) / zoom, 0, 7);
       g.fill();

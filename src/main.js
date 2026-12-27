@@ -12,7 +12,10 @@ import { createTraffic } from './traffic.js';
 import { createEffects } from './effects.js';
 import { createGame } from './game.js';
 import { ARRIVALS } from './arrival.js';
-import { startAudio, setMuted, updateAudio, horn, shout, chime, trainHorn, crashSound } from './audio.js';
+import { startAudio, setMuted, updateAudio, horn, shout, chime, trainHorn, crashSound, sparkle } from './audio.js';
+import { createDiamonds, wallet } from './diamonds.js';
+import { createShop } from './shop.js';
+import { createLeaderboard } from './leaderboard.js';
 import { initOnboarding, greeting } from './onboarding.js';
 import { initSupport } from './support.js';
 import { startPresence, makeShareCard, share } from './social.js';
@@ -57,6 +60,7 @@ let cinematic = null, running = false, starting = false;
 const player = { mode: 'walk', pos: new THREE.Vector3(), heading: 0, speed: 0, lean: 0, skid: false, rig: null };
 let target = null, route = [], routeTimer = 0, nearby = null, boatDock = null, lastMode = 'scooter';
 let toastTimer = 0, cooldown = 0, slow = 0, thrown = null;
+let gems, shop, leaders, parked = null, boostTime = 0;
 
 function applyTime(name) {
   state.time = name;
@@ -87,7 +91,7 @@ function setMode(mode) {
   player.speed = 0;
   player.lean = 0;
   player.skid = false;
-  player.rig = makeRig(mode);
+  player.rig = makeRig(mode, true);
   player.rig.rotation.order = 'YXZ';
   player.rig.position.copy(player.pos);
   player.rig.rotation.y = player.heading;
@@ -99,6 +103,56 @@ function chooseMode(mode) {
   if (!running || cinematic) return;
   if (player.mode === 'boat') return toast('Return the boat first (press E)');
   setMode(mode);
+}
+
+// Get off and leave the vehicle where it is, or climb onto one nearby.
+function mount() {
+  if (cinematic || thrown) return;
+  if (player.mode === 'boat') return toast('Press E to bring the boat back');
+  if (player.mode !== 'walk') {
+    if (Math.abs(player.speed) > 4) return toast('Slow down before getting off');
+    if (parked) scene.remove(parked.rig);
+    const rig = player.rig;
+    const driver = rig.getObjectByName('driver');
+    if (driver) rig.remove(driver);
+    rig.rotation.z = 0;
+    parked = { rig, mode: player.mode, x: player.pos.x, z: player.pos.z, heading: player.heading };
+    player.rig = null; // keep the vehicle in the world
+    for (const d of [1.6, -1.6, 0]) { // step off onto whichever side is clear
+      const x = parked.x + Math.cos(player.heading) * d, z = parked.z - Math.sin(player.heading) * d;
+      const c = city.cellAt(x, z);
+      if (c === SOLID || c === WATER) continue;
+      player.pos.set(x, 0, z);
+      break;
+    }
+    setMode('walk');
+    return toast('On foot. Press F next to any vehicle to ride it.');
+  }
+  const { x, z } = player.pos;
+  if (parked && Math.hypot(parked.x - x, parked.z - z) < 4) {
+    scene.remove(parked.rig);
+    player.pos.set(parked.x, 0, parked.z);
+    player.heading = parked.heading;
+    const { mode } = parked;
+    parked = null;
+    return setMode(mode);
+  }
+  const other = city.obstaclesNear(x, z).find((o) => Math.hypot(o.x - x, o.z - z) < o.r + 2.5);
+  if (other) {
+    other.hide();
+    player.pos.set(other.x, 0, other.z);
+    player.heading = other.rot;
+    setMode(other.kind);
+    return toast('Borrowed! Ride it like you stole... a very good deal.');
+  }
+  toast('No vehicle within reach. Press 1–5 to call one.');
+}
+
+function uTurn() {
+  if (cinematic || thrown || player.mode === 'walk') return;
+  player.heading += Math.PI;
+  player.speed *= 0.25;
+  input.view.yaw = 0;
 }
 
 // Stand in front of a place, looking at it.
@@ -140,6 +194,13 @@ function interact() {
   chime();
   markVisited(nearby);
   renderPlaces(city, actions);
+  leaders.submit();
+  if (nearby.shop || nearby.dish) {
+    if (Math.abs(player.speed) > 6) return toast('Slow down to go inside');
+    player.speed = 0;
+    $('hud').hidden = true;
+    return shop.enter(nearby);
+  }
   if (nearby.dock) {
     boatDock = nearby;
     lastMode = player.mode;
@@ -147,7 +208,7 @@ function interact() {
     setMode('boat');
     showPanel(nearby.name, nearby.gu, `${nearby.info} Press E to come back.`);
   } else {
-    showPanel(nearby.food ? `${nearby.food}!` : nearby.name, nearby.gu, nearby.info);
+    showPanel(nearby.name, nearby.gu, nearby.info);
   }
   if (state.visited.size >= city.places.length) toast('🎉 Full Surat passport! તમે તો પાક્કા સુરતી!');
 }
@@ -237,7 +298,7 @@ function endArrival() {
 async function shareRide() {
   render(); // the drawing buffer is only readable right after a render
   const card = makeShareCard(renderer.domElement, [
-    state.name || 'A rider', `${game.score.toLocaleString('en-IN')} points`, `${state.visited.size}/${city.places.length} spots`, `${game.crashes} crashes`,
+    state.name || 'A rider', `${game.score.toLocaleString('en-IN')} points`, `${wallet.found} diamonds`, `${state.visited.size}/${city.places.length} spots`, `${game.crashes} crashes`,
   ]);
   const result = await share(card, `I just rode around Surat 🛵 ${game.score} points, ${game.crashes} crashes. Beat me:`);
   if (result === 'downloaded') toast('Photo saved. Post it and tag your Surti friends!');
@@ -266,8 +327,11 @@ const keyActions = {
   KeyN: () => !cinematic && game.skip(player),
   KeyR: () => !cinematic && recover(),
   KeyT: () => applyTime(TIMES[(TIMES.indexOf(state.time) + 1) % TIMES.length]),
-  Escape: () => { for (const id of ['card', 'places', 'support', 'connect']) $(id).hidden = true; },
+  Escape: () => { shop.leave(); for (const id of ['card', 'places', 'support', 'connect', 'leaders', 'chat']) $(id).hidden = true; },
   Enter: () => cinematic && endArrival(),
+  KeyF: () => mount(),
+  KeyU: () => uTurn(),
+  KeyL: () => !cinematic && leaders.show(),
   Digit1: () => chooseMode('walk'),
   Digit2: () => chooseMode('bicycle'),
   Digit3: () => chooseMode('scooter'),
@@ -323,7 +387,7 @@ function updateHud(dt) {
   const prompt = $('prompt');
   prompt.hidden = !(nearby || player.mode === 'boat');
   if (!prompt.hidden) {
-    const what = player.mode === 'boat' ? 'return the boat' : nearby.dock ? 'take a boat' : nearby.food ? `eat ${nearby.food.toLowerCase()}` : `see ${nearby.name}`;
+    const what = player.mode === 'boat' ? 'return the boat' : nearby.dock ? 'take a boat' : nearby.dish ? `eat at ${nearby.name}` : nearby.shop ? `go into ${nearby.name}` : `see ${nearby.name}`;
     prompt.textContent = `${touch ? 'Tap' : 'Press E'} to ${what}`;
   }
   if (target && (routeTimer -= dt) <= 0) {
@@ -357,13 +421,15 @@ function updateHud(dt) {
   $('where').textContent = atPlace ? closest.name : road || (city.cellAt(player.pos.x, player.pos.z) === WATER ? 'On the Tapi' : area);
   $('where-gu').textContent = atPlace ? closest.gu : area === 'Surat' ? 'સુરત' : area;
   $('speed').textContent = Math.round(Math.abs(player.speed) * 3.6);
-  drawMinimap(player, route, target);
+  drawMinimap(player, route, target, gems.near);
 }
 
 function ride(dt, realDt) {
   const i = thrown ? { x: 0, y: 0, boost: false, brake: true } : input.read();
   cooldown -= realDt;
   const before = Math.sign(player.speed || 1);
+  boostTime = Math.max(0, boostTime - realDt);
+  player.power = (boostTime > 0 ? 1.3 : 1) * (wallet.owned.includes('engine') ? 1.15 : 1);
   const wall = drive(city, player, i, input.view.yaw, dt);
   if (wall > 4 && cooldown <= 0 && player.mode !== 'walk') crash(wall, Math.sin(player.heading) * before, Math.cos(player.heading) * before);
   collide();
@@ -389,6 +455,11 @@ function ride(dt, realDt) {
   updateAudio(player.mode, player.speed, realDt, { skid: player.skid, night: state.time === 'night' });
   traffic.update(player, time, dt, (kind) => (kind === 'shout' ? shout() : horn(kind, 0.5)));
   game.update(player, dt);
+  const got = gems.update(player, time, realDt, wallet.owned.includes('magnet'));
+  if (got) {
+    sparkle(got > 1);
+    if (got > 1) toast(`💎 A rare stone! +${got}`);
+  }
   updateHud(realDt);
   askCoffee(realDt);
 
@@ -416,6 +487,10 @@ function frame() {
     if ($('caption').textContent !== caption) $('caption').textContent = caption;
     updateAudio(cinematic.sound, 14, realDt);
     if (cinematic.t >= cinematic.duration) endArrival();
+  } else if (running && shop.open) {
+    shop.update(input, time, realDt, camera.aspect);
+    updateAudio('walk', 0, realDt);
+    return renderer.render(shop.scene, shop.camera);
   } else if (running) {
     ride(dt, realDt);
     effects.shakeCamera(camera, realDt, time);
@@ -448,7 +523,23 @@ async function boot() {
   effects = createEffects(scene);
   game = createGame(city, { onTarget: setTarget, onToast: toast, onChime: chime });
   drawMinimap = createMinimap(city);
-  input = createInput(canvas, { key: (code) => running && keyActions[code]?.() });
+  gems = createDiamonds(scene, city);
+  leaders = createLeaderboard();
+  shop = createShop({
+    onBuy(item) {
+      chime();
+      if (item.boost) boostTime = item.boost;
+    },
+    onPlay(won) {
+      if (won) sparkle(won > 2);
+      else crashSound(3);
+    },
+    onLeave() {
+      $('hud').hidden = false;
+      setMode(player.mode); // puts on anything just bought
+    },
+  });
+  input = createInput(canvas, { key: (code) => running && (!shop.open || code === 'Escape') && keyActions[code]?.() });
   renderPlaces(city, actions);
   askCoffee = initSupport();
 
@@ -471,6 +562,10 @@ async function boot() {
   click('btn-horn', () => horn(player.mode));
   click('mission-skip', () => game.skip(player));
   click('btn-reset', recover);
+  click('btn-board', () => leaders.show());
+  click('btn-mount', mount);
+  click('btn-uturn', uTurn);
+  click('shop-leave', () => shop.leave());
   click('btn-sound', () => {
     state.muted = !state.muted;
     setMuted(state.muted);

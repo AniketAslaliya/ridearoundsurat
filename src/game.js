@@ -1,6 +1,7 @@
 // Score, timed missions and crash bookkeeping.
 import { $ } from './ui.js';
 import { VIBES } from './onboarding.js';
+import { wallet } from './diamonds.js';
 
 export function createGame(city, { onTarget, onToast, onChime }) {
   const game = { score: 0, crashes: 0, topHit: 0, damage: 0, delivered: 0, mission: null };
@@ -70,8 +71,10 @@ export function createGame(city, { onTarget, onToast, onChime }) {
           const bonus = Math.max(0, Math.round(m.time)) * 4;
           add(m.reward + bonus);
           game.delivered++;
+          wallet.missions++;
+          wallet.earn(5);
           onChime();
-          onToast(`🎯 ${m.place.name}! +${m.reward + bonus}`);
+          onToast(`🎯 ${m.place.name}! +${m.reward + bonus} · 💎 5`);
           game.mission = null;
           wait = 5;
           onTarget(null);
@@ -84,6 +87,7 @@ export function createGame(city, { onTarget, onToast, onChime }) {
       $('mission').hidden = !game.mission;
       $('score').textContent = game.score.toLocaleString('en-IN');
       $('crash-count').textContent = game.crashes;
+      $('gem-count').textContent = wallet.diamonds;
       $('damage').style.width = `${game.damage}%`;
     },
   });

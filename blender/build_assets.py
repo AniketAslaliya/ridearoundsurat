@@ -356,30 +356,82 @@ def boat(root):
 
 
 # ---------------------------------------------------------------- people
-def person_model(root, shirt, pant, turban=None, saree=False):
+def loft(part, rings, color, cx=0.0, n=12):
+    """Smooth tube through elliptical rings of (z, radius x, radius y[, shift y])."""
+    vs = []
+    for z, rx, ry, *dy in rings:
+        off = dy[0] if dy else 0
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            vs.append((cx + rx * math.cos(a), off + ry * math.sin(a), z))
+    fs = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i)
+          for j in range(len(rings) - 1) for i in range(n)]
+    fs.append(tuple(range(n - 1, -1, -1)))
+    fs.append(tuple(range((len(rings) - 1) * n, len(rings) * n)))
+    # rings may be listed top-down; keep the faces pointing outwards
+    if rings[-1][0] < rings[0][0]:
+        fs = [tuple(reversed(f)) for f in fs]
+    part.add(vs, fs, color)
+
+
+def skin_object(name, part, parent, pivot, parent_pivot=(0, 0, 0)):
+    ob = mesh_object(name, part, parent, pivot)
+    ob.location = Vector(pivot) - Vector(parent_pivot)
+    for poly in ob.data.polygons:
+        poly.use_smooth = True
+    return ob
+
+
+def person_model(root, shirt, pant, turban=None, saree=False, hair=BLACK):
+    """About 1.8 m tall, facing -Y, with hips, knees, shoulders and elbows."""
     n = root.name
     p = Part()
-    p.box(0, 0, 1.17, .44, .26, .62, shirt)
-    p.box(0, 0, 1.52, .13, .13, .1, SKIN)
-    p.ball(0, 0, 1.72, .17, .17, .19, SKIN)
-    p.ball(0, .025, 1.77, .185, .185, .16, BLACK)
-    for x in (-.06, .06):
-        p.box(x, -.165, 1.73, .03, .02, .03, BLACK)
+    loft(p, [(.86, .15, .10), (.94, .162, .112), (1.06, .138, .095), (1.18, .150, .105),
+             (1.33, .185, .122), (1.43, .200, .108), (1.49, .150, .085), (1.52, .062, .060)], shirt)
+    if not saree:
+        loft(p, [(.83, .12, .085), (.90, .167, .116), (.99, .152, .106)], pant)
+        p.box(0, 0, .995, .30, .215, .035, DARK)
+    loft(p, [(1.49, .060, .058), (1.60, .050, .052)], SKIN)
+    # head: jaw, cheeks, crown
+    loft(p, [(1.575, .040, .045, -.028), (1.605, .072, .078, -.012), (1.66, .094, .104), (1.72, .100, .112),
+             (1.775, .086, .098), (1.805, .050, .058)], SKIN)
+    loft(p, [(1.715, .104, .100, .026), (1.765, .100, .112, .006), (1.805, .078, .090), (1.828, .034, .040)], hair)
+    loft(p, [(1.62, .070, .040, .066), (1.72, .100, .060, .050)], hair)
+    for x in (-1, 1):
+        p.ball(x * .036, -.103, 1.702, .016, .008, .009, WHITE, 8, 4)
+        p.ball(x * .036, -.110, 1.702, .007, .004, .007, BLACK, 8, 4)
+        p.box(x * .037, -.108, 1.726, .040, .012, .010, hair)
+        p.ball(x * .101, .004, 1.69, .015, .022, .030, SKIN, 8, 4)
+    p.box(0, -.116, 1.672, .024, .030, .046, SKIN, taper=.55)
+    p.box(0, -.102, 1.634, .048, .012, .013, 0x8E4A42)
     if turban:
-        p.ball(0, 0, 1.84, .22, .22, .13, turban)
+        loft(p, [(1.755, .112, .122), (1.80, .130, .140), (1.85, .102, .110), (1.885, .046, .050)], turban)
     if saree:
-        p.cyl(0, 0, .66, .3, .52, pant, "z", 10, r2=.19)
-        p.box(.02, -.14, 1.22, .14, .05, .7, pant, rot=(0, .6, 0))
-    mesh_object(f"{n}_torso", p, root)
+        loft(p, [(.08, .235, .215), (.45, .200, .180), (.88, .175, .128), (1.02, .146, .104)], pant)
+        p.box(.015, -.118, 1.27, .13, .03, .52, pant, rot=(0, .62, 0))
+        p.ball(0, .085, 1.66, .085, .080, .085, hair)
+    skin_object(f"{n}_torso", p, root, (0, 0, 0))
     for s, tag in ((-1, "L"), (1, "R")):
-        leg = Part()
-        leg.box(s * .12, 0, .46, .17, .2, .84, pant)
-        leg.box(s * .12, -.05, .06, .18, .3, .12, DARK)
-        mesh_object(f"{n}_leg{tag}", leg, root, (s * .12, 0, .88))
-        arm = Part()
-        arm.box(s * .29, 0, 1.22, .12, .15, .46, shirt)
-        arm.box(s * .29, 0, .9, .1, .11, .2, SKIN)
-        mesh_object(f"{n}_arm{tag}", arm, root, (s * .29, 0, 1.43))
+        hip, knee = (s * .092, 0, .90), (s * .092, 0, .49)
+        thigh = Part()
+        loft(thigh, [(.92, .085, .092), (.72, .072, .078), (.49, .055, .060)], pant, hip[0], 10)
+        leg = skin_object(f"{n}_leg{tag}", thigh, root, hip)
+        shin = Part()
+        loft(shin, [(.51, .056, .062), (.34, .054, .062, .008), (.09, .038, .042)], pant, knee[0], 10)
+        shin.ball(knee[0], -.045, .055, .058, .135, .055, DARK, 10, 5)
+        shin.box(knee[0], -.040, .012, .105, .250, .024, 0x0C0C10)
+        skin_object(f"{n}_knee{tag}", shin, leg, knee, hip)
+
+        shoulder, elbow = (s * .222, 0, 1.43), (s * .252, 0, 1.13)
+        upper = Part()
+        upper.ball(s * .205, 0, 1.415, .068, .072, .068, shirt, 10, 6)
+        loft(upper, [(1.43, .056, .060), (1.13, .042, .045)], shirt, s * .235, 10)
+        arm = skin_object(f"{n}_arm{tag}", upper, root, shoulder)
+        fore = Part()
+        loft(fore, [(1.15, .043, .046), (1.02, .040, .040), (.87, .026, .028)], SKIN, elbow[0], 10)
+        fore.ball(elbow[0], -.004, .815, .030, .040, .062, SKIN, 8, 5)
+        fore.box(elbow[0] - s * .020, -.030, .83, .022, .022, .055, SKIN)
+        skin_object(f"{n}_elbow{tag}", fore, arm, elbow, shoulder)
 
 
 @model
