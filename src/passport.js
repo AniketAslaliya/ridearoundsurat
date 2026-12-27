@@ -28,6 +28,27 @@ const dishOf = (item, kind) => {
   return kind;
 };
 
+// The stamp slams onto the screen like ink on paper; milestones rain confetti.
+function slam([icon, name, gu], n) {
+  const el = document.createElement('div');
+  el.className = 'stamp-slam';
+  el.innerHTML = `<i>${icon}</i><b>${name}</b><small>${gu} · ${n}/${TOTAL}</small>`;
+  document.body.append(el);
+  if (n === 6 || n === 12 || n === TOTAL) {
+    for (let i = 0; i < 42; i++) {
+      const bit = document.createElement('div');
+      bit.className = 'confetti';
+      bit.style.left = `${Math.random() * 100}vw`;
+      bit.style.background = ['#ffc629', '#e5226b', '#00acc1', '#7ac74f', '#ff7aa8'][i % 5];
+      bit.style.animationDelay = `${Math.random() * 0.5}s`;
+      bit.style.transform = `rotate(${Math.random() * 360}deg)`;
+      document.body.append(bit);
+      setTimeout(() => bit.remove(), 3400);
+    }
+  }
+  setTimeout(() => el.remove(), 2100);
+}
+
 export function createPassport({ toast, guide }) {
   function stamp(item, kind) {
     const dish = dishOf(item, kind);
@@ -36,6 +57,7 @@ export function createPassport({ toast, guide }) {
     wallet.earn(3);
     const n = wallet.stamps.length;
     toast(`📒 New stamp: ${DISHES[dish][1]} (${n}/${TOTAL}) · +3 💎${n === TOTAL ? ' · તમે પાક્કા સુરતી!' : ''}`);
+    slam(DISHES[dish], n);
   }
 
   function show(city) {

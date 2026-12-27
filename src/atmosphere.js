@@ -157,6 +157,23 @@ export function createAtmosphere(scene, city, { touch = false } = {}) {
     sparkleMats.push(mat);
   }
 
+  // ----- steam curling off the locho tawas and chai kettles at food spots
+  const foodSpots = city.places.filter((p) => p.dish);
+  const STEAM_PER = touch ? 7 : 12;
+  const steamN = foodSpots.length * STEAM_PER;
+  const steamPos = new Float32Array(steamN * 3);
+  const steamSeed = new Float32Array(steamN * 2);
+  for (let i = 0; i < steamN; i++) { steamSeed[i * 2] = Math.random(); steamSeed[i * 2 + 1] = 0.5 + Math.random() * 0.8; }
+  const steamGeo = new THREE.BufferGeometry();
+  steamGeo.setAttribute('position', new THREE.BufferAttribute(steamPos, 3));
+  const steamMat = new THREE.PointsMaterial({
+    color: 0xffffff, size: 1.7, transparent: true, opacity: 0.4, depthWrite: false,
+    map: cloudTexture(), sizeAttenuation: true,
+  });
+  const steam = new THREE.Points(steamGeo, steamMat);
+  steam.frustumCulled = false;
+  group.add(steam);
+
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), scale = new THREE.Vector3();
 
   return {
@@ -221,6 +238,21 @@ export function createAtmosphere(scene, city, { touch = false } = {}) {
         mat.opacity = (0.3 + glow * 0.55) * (0.65 + 0.35 * Math.sin(time * 3.1 + i * 2.4));
         mat.size = 0.45 + glow * 0.35;
       });
+      // steam rises, curls sideways and thins out; only near spots cost anything
+      steamMat.opacity = 0.3 + glow * 0.25;
+      for (let s = 0; s < foodSpots.length; s++) {
+        const p = foodSpots[s].pos;
+        const nearSpot = Math.hypot(p.x - focus.x, p.z - focus.z) < 260;
+        for (let i = 0; i < STEAM_PER; i++) {
+          const idx = s * STEAM_PER + i, o = idx * 3;
+          if (!nearSpot) { steamPos[o + 1] = -50; continue; }
+          const life = (time * 0.14 * steamSeed[idx * 2 + 1] + steamSeed[idx * 2]) % 1;
+          steamPos[o] = p.x + Math.sin(life * 9 + idx) * 0.55 * life + life * 1.6;
+          steamPos[o + 1] = 1.6 + life * 5.2;
+          steamPos[o + 2] = p.z + Math.cos(life * 7 + idx * 1.3) * 0.55 * life;
+        }
+      }
+      steamGeo.attributes.position.needsUpdate = true;
     },
   };
 }

@@ -1,7 +1,25 @@
 // Autos, scooters, buses and people on the real streets around the rider.
 import * as THREE from 'three';
 import { makeRig, animateRig } from './vehicles.js';
-import { spawn } from './assets.js';
+import { spawn, bodyMat } from './assets.js';
+
+// Paint variety: vertex colours multiplied by a tint, so the street is
+// not thirty copies of the same scooter. Autos stay green-and-yellow-ish,
+// buses keep their livery, people get clothing tints.
+const TINTS = {
+  scooter: [0xffffff, 0xffd9d9, 0xd9e6ff, 0xfff3c4, 0xd8f3dc, 0xf3e8ff, 0xffe5d4],
+  car: [0xffffff, 0xe8e8ec, 0xffd9d9, 0xd9e6ff, 0xfff3c4, 0xd8f3dc],
+  auto: [0xffffff, 0xf2ffe8, 0xfffbe8],
+  bicycle: [0xffffff, 0xffd9d9, 0xd9e6ff, 0xd8f3dc],
+  walker: [0xffffff, 0xffe8f0, 0xe8f4ff, 0xfff6d9, 0xe6ffe9, 0xf3e8ff],
+};
+function tintRig(rig, kind, i) {
+  const palette = TINTS[kind];
+  if (!palette) return;
+  const mat = bodyMat.clone();
+  mat.color.set(palette[i % palette.length]);
+  rig.traverse((o) => { if (o.isMesh && o.material === bodyMat) o.material = mat; });
+}
 
 const NEAR = 45, FAR = 240;
 const RADIUS = { bus: 3.2, car: 1.7, auto: 1.3, scooter: 0.9, bicycle: 0.8, walker: 0.5 };
@@ -17,9 +35,15 @@ export function createTraffic(scene, city, { count }) {
   const kinds = ['scooter', 'scooter', 'auto', 'scooter', 'car', 'auto', 'scooter', 'bicycle', 'car', 'auto'];
   for (let i = 0; i < count; i++) {
     const kind = i % 16 === 15 ? 'bus' : kinds[i % kinds.length];
-    add(kind, kind === 'bus' ? spawn('bus') : makeRig(kind), kind === 'bicycle' ? 4 : kind === 'bus' ? 7 : 7 + (i % 6));
+    const rig = kind === 'bus' ? spawn('bus') : makeRig(kind);
+    tintRig(rig, kind, i * 3 + 1);
+    add(kind, rig, kind === 'bicycle' ? 4 : kind === 'bus' ? 7 : 7 + (i % 6));
   }
-  for (let i = 0; i < count; i++) add('walker', spawn(i % 2 ? 'man' : 'woman'), 1.1 + (i % 4) * 0.2);
+  for (let i = 0; i < count; i++) {
+    const rig = spawn(i % 2 ? 'man' : 'woman');
+    tintRig(rig, 'walker', i * 5 + 2);
+    add('walker', rig, 1.1 + (i % 4) * 0.2);
+  }
 
   let candidates = [], refresh = 0;
 
@@ -137,5 +161,21 @@ export function createTraffic(scene, city, { count }) {
     a.spin.set((Math.random() - 0.5) * 6 * heavy, (Math.random() - 0.5) * 8 * heavy, (Math.random() - 0.5) * 6 * heavy);
   }
 
-  return { update, hitTest, knock };
+  // Honk and the street answers: nearby riders peep back, walkers hop aside.
+  function reactToHorn(x, z, onHonk) {
+    let answered = 0;
+    for (const a of agents) {
+      if (!a.rig.visible || a.knocked > 0) continue;
+      const d = Math.hypot(a.rig.position.x - x, a.rig.position.z - z);
+      if (d > 20) continue;
+      if (a.walker) {
+        if (d < 9 && a.dodge < 0.1) { a.side = Math.random() < 0.5 ? -1 : 1; a.dodge = 1.4; }
+      } else if (answered < 2 && Math.random() < 0.75) {
+        answered++;
+        setTimeout(() => onHonk?.(a.kind), 180 + answered * 260 + Math.random() * 200);
+      }
+    }
+  }
+
+  return { update, hitTest, knock, reactToHorn };
 }

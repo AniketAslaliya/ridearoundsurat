@@ -226,3 +226,26 @@ button.on { border-color: var(--haldi); background: #3a2f78; }
 #kite-pull { min-height: 64px; touch-action: none; }
 .kite-help { position: absolute; left: 12px; bottom: 8px; text-shadow: 0 1px 3px #000; pointer-events: none; }
 @media (max-width: 700px) { #kite-note { top: 118px; } }
+
+/* Food-passport stamp slam + milestone confetti (pointer-events none, HUD-safe) */
+.stamp-slam { position: fixed; left: 50%; top: 38%; z-index: 6; pointer-events: none; text-align: center;
+  width: 168px; height: 168px; margin: -84px 0 0 -84px; border-radius: 50%;
+  border: 5px solid rgba(229, 34, 107, .92); color: #e5226b; background: rgba(255, 248, 235, .88);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  box-shadow: inset 0 0 0 3px rgba(229, 34, 107, .35), 0 10px 34px rgba(0, 0, 0, .35);
+  animation: stamp-slam 2.1s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+.stamp-slam i { font-style: normal; font-size: 52px; line-height: 1; }
+.stamp-slam b { font-size: 17px; line-height: 1.1; padding: 0 12px; }
+.stamp-slam small { font-size: 12px; font-weight: 700; opacity: .85; }
+@keyframes stamp-slam {
+  0% { transform: scale(2.6) rotate(-16deg); opacity: 0; }
+  14% { transform: scale(1) rotate(-9deg); opacity: 1; }
+  20% { transform: scale(1.05) rotate(-9deg); }
+  28%, 78% { transform: scale(1) rotate(-9deg); opacity: 1; }
+  100% { transform: scale(.92) rotate(-9deg) translateY(-14px); opacity: 0; }
+}
+.confetti { position: fixed; top: -16px; z-index: 6; width: 9px; height: 14px; border-radius: 2px;
+  pointer-events: none; animation: confetti-fall 2.9s ease-in forwards; }
+@keyframes confetti-fall {
+  to { transform: translateY(108vh) rotate(720deg); opacity: .15; }
+}

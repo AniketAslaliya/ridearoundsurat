@@ -394,7 +394,7 @@ function recover() {
 
 const keyActions = {
   KeyE: () => interact(),
-  KeyH: () => horn(player.mode),
+  KeyH: () => { horn(player.mode); traffic?.reactToHorn(player.pos.x, player.pos.z, (kind) => (kind === 'shout' ? shout() : horn(kind, 0.45))); },
   KeyM: () => ($('places').hidden = !$('places').hidden),
   KeyP: () => !cinematic && shareRide(),
   KeyN: () => !cinematic && skipMission(),
@@ -572,7 +572,9 @@ function ride(dt, realDt) {
   if (player.skid && Math.random() < dt * 30) effects.exhaust(player.pos.x - Math.sin(player.heading), 0.2, player.pos.z - Math.cos(player.heading), false);
 
   followCamera(realDt, i);
-  updateAudio(player.mode, player.speed, realDt, { skid: player.skid, night: state.time === 'night' });
+  const textile = city.places.find((p) => p.id === 'textile');
+  const market = textile ? Math.max(0, 1 - Math.hypot(player.pos.x - textile.pos.x, player.pos.z - textile.pos.z) / 220) : 0;
+  updateAudio(player.mode, player.speed, realDt, { skid: player.skid, night: state.time === 'night', rain: monsoon?.on ? 1 : 0, market });
   traffic.update(player, time, dt, (kind) => (kind === 'shout' ? shout() : horn(kind, 0.5)));
   game.update(player, dt);
   activities.update(realDt, time);
@@ -704,7 +706,7 @@ async function boot() {
   click('btn-time', keyActions.KeyT);
   click('btn-rain', toggleRain);
   click('btn-share', shareRide);
-  click('btn-horn', () => horn(player.mode));
+  click('btn-horn', keyActions.KeyH);
   click('mission-skip', skipMission);
   click('btn-play', openPlay);
   click('play-passport', () => { $('play-menu').hidden = true; passport.show(city); });

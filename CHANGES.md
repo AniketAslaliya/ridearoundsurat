@@ -145,3 +145,25 @@ around the rider:
   (noon/sunset/night/rain/rain-night/board+BRTS) and desktop
   (noon/rain). Rain streaks strengthened after first screenshot pass;
   BRTS red muted and boards enlarged after junction screenshot.
+
+## Pass 4 — traffic life, stamp juice, rain & market sound (28 Dec, overnight)
+- Traffic variety: per-vehicle paint tints (scooters/cars/bicycles in
+  pastel variants, autos stay green-yellow-ish, walkers get clothing
+  tints) via cloned body material — no extra models.
+- Honk and the street answers: pressing horn (H / horn button) makes
+  nearby riders peep back staggered, walkers hop aside.
+- Food-passport stamp slam: new stamp slams onto screen like ink on
+  paper (rotated pink seal, dish + Gujarati + count), confetti rain at
+  6 / 12 / 21 stamps. Pointer-events none, HUD untouched.
+- Steam curling off food spots (locho tawas, chai kettles): soft
+  points rising and drifting at every dish place, brighter at night,
+  only simulated near the rider.
+- Monsoon sound: rain hiss loop with gust swells + patter bursts,
+  eased in/out with the rain toggle.
+- Textile Market ambience: crowd murmur bed that grows as you approach,
+  vendor call-outs and cloth-snap sounds in the lanes.
+- Verified: build passes; headless screenshots mobile 390x844
+  (noon locho, golden textile, night clock, stamp slam) and desktop
+  1280x720 noon textile; no page errors. Night/golden blends look
+  mid-transition under SwiftShader's slow frames — real devices blend
+  in ~2.6s as before.

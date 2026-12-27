@@ -1,5 +1,5 @@
 // All sound is synthesised in the browser; there are no audio files.
-let ctx, master, engine, engine2, engineFilter, engineGain, bed, bedGain, skidGain, noiseBuffer, clack = 0, ambient = 2;
+let ctx, master, engine, engine2, engineFilter, engineGain, bed, bedGain, skidGain, rainGain, rainFilter, murmurGain, noiseBuffer, clack = 0, ambient = 2, rainLevel = 0;
 
 export function startAudio() {
   if (ctx) return ctx.resume();
@@ -41,6 +41,8 @@ export function startAudio() {
   };
   [bed, bedGain] = loop('lowpass', 500, 0.03);
   [, skidGain] = loop('bandpass', 1900, 0, 7);
+  [rainFilter, rainGain] = loop('bandpass', 2600, 0, 0.45); // monsoon hiss, faded in updateAudio
+  [, murmurGain] = loop('lowpass', 380, 0, 0.7); // market crowd bed
 }
 
 export const setMuted = (muted) => master && (master.gain.value = muted ? 0 : 0.6);
@@ -123,7 +125,7 @@ export const chime = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0
 export const sparkle = (big) => (big ? [1568, 2093, 2637, 3136] : [1760, 2637]).forEach((f, i) => tone(f, i * 0.06, 0.18, 'sine', 0.14));
 export const trainHorn = () => [311, 370, 466].forEach((f) => tone(f, 0, 1.8, 'sawtooth', 0.06));
 
-export function updateAudio(kind, speed, dt, { skid = false, night = false } = {}) {
+export function updateAudio(kind, speed, dt, { skid = false, night = false, rain = 0, market = 0 } = {}) {
   if (!ctx) return;
   const s = Math.abs(speed), now = ctx.currentTime;
   const motor = { scooter: 62, auto: 38, car: 48, boat: 32, engine: 36 }[kind];
@@ -141,6 +143,14 @@ export function updateAudio(kind, speed, dt, { skid = false, night = false } = {
     : 1 + Math.sin(now * 7.3) * 0.03;
   engineGain.gain.setTargetAtTime(motor ? (0.045 + Math.min(s, 30) * 0.0016) * putt : 0, now, 0.03);
   skidGain.gain.setTargetAtTime(skid ? 0.22 : 0, now, 0.05);
+  // monsoon: hiss that swells and eases like gusts, patter riding on top
+  rainLevel += (rain - rainLevel) * Math.min(1, dt * 0.7);
+  const gust = 0.82 + 0.18 * Math.sin(now * 0.6) * Math.sin(now * 0.23 + 1.7);
+  rainGain.gain.setTargetAtTime(rainLevel * 0.16 * gust, now, 0.25);
+  rainFilter.frequency.setTargetAtTime(2300 + 500 * Math.sin(now * 0.4), now, 0.4);
+  if (rainLevel > 0.25 && Math.random() < dt * 7) burst(0, 0.05, 'highpass', 4200, 0.03 * rainLevel, 2);
+  // textile-market crowd: a warm murmur that breathes, louder in the lanes
+  murmurGain.gain.setTargetAtTime(market * 0.055 * (0.8 + 0.2 * Math.sin(now * 0.9)), now, 0.3);
   const jet = kind === 'jet';
   bed.frequency.setTargetAtTime(jet ? 1400 : kind === 'rail' ? 700 : 300 + s * 45, now, 0.2); // wind
   bedGain.gain.setTargetAtTime(jet ? 0.22 : kind === 'rail' ? 0.1 : 0.025 + s * 0.0035, now, 0.2);
@@ -153,7 +163,13 @@ export function updateAudio(kind, speed, dt, { skid = false, night = false } = {
   if (!jet && kind !== 'rail' && (ambient -= dt) <= 0) {
     ambient = 1 + Math.random() * 3.5;
     const roll = Math.random();
-    if (roll < 0.36) horn(['car', 'auto', 'scooter', 'bus'][(Math.random() * 4) | 0], 0.18);
+    if (market > 0.35 && roll < 0.3) { // a vendor calling out over the crowd, cloth snapping open
+      const base = 520 + Math.random() * 220;
+      tone(base, 0, 0.16, 'triangle', 0.045 * market, base * 1.35);
+      tone(base * 1.2, 0.2, 0.22, 'triangle', 0.04 * market, base * 0.9);
+      burst(0.45, 0.14, 'bandpass', 1600, 0.03 * market, 1.1);
+    }
+    else if (roll < 0.36) horn(['car', 'auto', 'scooter', 'bus'][(Math.random() * 4) | 0], 0.18);
     else if (roll < 0.42 && !night) { // a temple bell somewhere down the lane
       for (const [f, v] of [[660, 0.05], [990, 0.03], [1320, 0.018]]) tone(f, 0, 1.6, 'sine', v);
       tone(660, 0.55, 1.4, 'sine', 0.035);
