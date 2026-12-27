@@ -167,3 +167,32 @@ around the rider:
   1280x720 noon textile; no page errors. Night/golden blends look
   mid-transition under SwiftShader's slow frames — real devices blend
   in ~2.6s as before.
+
+## Pass 5 — landmarks, first-ride hints, perf tiers, neon night (28 Dec, overnight)
+- Clock Tower: big readable clock faces on all four sides (canvas texture,
+  numerals + ticks), hands set to actual Surat time, warm beacon on top.
+- Surat Castle: floodlit bastions (beacons + soft uplight cones after
+  dark) and a "સુરતનો કિલ્લો · Surat Castle" board over the gate.
+- Cable-stayed Bridge: stay cables fanning from both pylon legs to the
+  deck edges, red tip beacons, deck edge lights after dark.
+- Diamond Bourse: ring of light around the plaza after dark.
+- First-ride hints: one small chip at a time for the first minute
+  (joystick/WASD → yellow arrow → horn → stamp), advances on the action
+  itself, skippable with ✕, shown once ever (localStorage).
+- Mission edge pointer: when the target is off-screen, a compact chip
+  clamps to the screen edge with a rotated arrow, place name and
+  distance (m/km); hides when the target is in view.
+- Performance tiers (0 full / 1 balanced / 2 saver) with hysteresis on
+  frame cost: pixel ratio, shadow-map size (2048/1024/512), bloom
+  (tier 0 only) and particle draw-ranges (motes/steam/rain, birds and
+  clouds off at saver) scale together. Weak phones (≤4 cores or ≤4 GB)
+  start at balanced.
+- Night life: facade families light differently (homes patchy, glass
+  cooler, shops brightest); shared sign materials (banners, BRTS,
+  venue boards, clock face, castle board) get a neon boost after dark.
+- Verified: build passes; headless screenshots mobile 390x844 (noon
+  clock, golden castle, night bridge, hint chip, edge chip) and desktop
+  1280x720 night. Edge-chip show/hide verified in DOM (mission forced);
+  chip visual verified with the render loop paused, since the camera
+  swing kept bringing the target back on-screen. Night blends still
+  read mid-transition under SwiftShader's slow frames.

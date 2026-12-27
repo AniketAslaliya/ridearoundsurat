@@ -43,6 +43,7 @@ export function createMonsoon(scene, { touch = false } = {}) {
   return {
     get on() { return on; },
     set(value) { on = value; },
+    setQuality(tier) { geo.setDrawRange(0, Math.floor(COUNT * ([1, 0.65, 0.4][tier] ?? 1))); },
     update(focus, dt) {
       amount += ((on ? 1 : 0) - amount) * Math.min(1, dt * 1.6);
       rain.visible = amount > 0.02;

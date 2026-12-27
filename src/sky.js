@@ -110,6 +110,13 @@ export function createSky(renderer, scene) {
       return live.glow;
     },
     setRain(on) { rainOn = on; },
+    // performance tiers: smaller shadow map on weaker devices
+    setQuality(tier) {
+      const size = [2048, 1024, 512][tier] || 2048;
+      if (sun.shadow.mapSize.x === size) return;
+      sun.shadow.mapSize.set(size, size);
+      sun.shadow.map?.dispose(); sun.shadow.map = null;
+    },
     // Advance a blend; returns the lamp/window glow for this frame.
     update(dt) {
       const rainTarget = rainOn ? 1 : 0;

@@ -249,3 +249,21 @@ button.on { border-color: var(--haldi); background: #3a2f78; }
 @keyframes confetti-fall {
   to { transform: translateY(108vh) rotate(720deg); opacity: .15; }
 }
+
+/* pass 5: first-ride hints + off-screen mission pointer */
+#hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(152px + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid rgba(255,198,41,.55);
+  border-radius: 30px; padding: 8px 8px 8px 16px; font-size: 14px; font-weight: 600; max-width: 92vw;
+  width: max-content; text-align: center; z-index: 5; animation: rise .35s; backdrop-filter: blur(8px); }
+#hint[hidden] { display: none; }
+#hint-skip { background: rgba(255,255,255,.14); border-radius: 50%; width: 26px; height: 26px; padding: 0; flex: none; }
+#edge { position: fixed; transform: translate(-50%,-50%); display: flex; align-items: center; gap: 5px;
+  background: rgba(20,16,40,.72); border: 1.5px solid var(--haldi); color: #fff; border-radius: 20px;
+  padding: 4px 10px 4px 7px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+  pointer-events: none; z-index: 4; white-space: nowrap; }
+#edge[hidden] { display: none; }
+#edge i { font-style: normal; color: var(--haldi); display: inline-block; font-size: 14px; }
+@media (max-width: 640px) {
+  #hint { bottom: calc(196px + env(safe-area-inset-bottom)); font-size: 13px; }
+  #edge { font-size: 11px; padding: 3px 8px 3px 6px; }
+}

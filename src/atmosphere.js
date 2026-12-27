@@ -176,8 +176,18 @@ export function createAtmosphere(scene, city, { touch = false } = {}) {
 
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), scale = new THREE.Vector3();
 
+  let quality = 0;
   return {
     setTime(name) { timeName = name; },
+    // performance tiers: thin the particle layers, drop birds/clouds last
+    setQuality(tier) {
+      quality = tier;
+      const frac = [1, 0.6, 0.35][tier] ?? 1;
+      motes.geometry.setDrawRange(0, Math.floor(motes.geometry.attributes.position.count * frac));
+      steam.geometry.setDrawRange(0, Math.floor(steamN * frac));
+      birds.visible = tier < 2;
+      for (const c of clouds) c.visible = tier < 2;
+    },
     update(focus, time, dt, lampGlow) {
       glow = lampGlow;
       // clouds drift in from the sea (west) and wrap around the rider
@@ -198,7 +208,7 @@ export function createAtmosphere(scene, city, { touch = false } = {}) {
       }
       // birds: dawn/dusk flocks, quieter at noon, gone at night
       const birdLife = timeName === 'night' ? 0 : timeName === 'noon' ? 0.45 : 1;
-      birds.visible = birdLife > 0;
+      birds.visible = birdLife > 0 && quality < 2;
       if (birds.visible) {
         let index = 0;
         for (const f of flocks) {

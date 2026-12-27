@@ -103,7 +103,7 @@ function followGlow(dt) {
   lampGlow = glow;
   glowUniform.value = glow;
   city?.setNight(glow * 1.1);
-  useBloom = Boolean(composer) && glow > 0.3;
+  useBloom = Boolean(composer) && glow > 0.3 && qualityTier === 0;
 }
 
 const arrow = new THREE.Mesh(
@@ -112,6 +112,54 @@ const arrow = new THREE.Mesh(
 );
 arrow.visible = false;
 scene.add(arrow);
+
+// ----- first-ride hints: one small chip at a time, first 60 seconds only
+const HINTS = [
+  () => touch ? '🕹️ Drag the joystick to ride' : '⌨️ WASD / arrows to ride · Shift to boost',
+  () => '🟡 Follow the yellow arrow to your mission',
+  () => touch ? '📣 Tap the horn — Surat answers back' : '📣 Press H to honk — Surat answers back',
+  () => '📍 Ride into a place to stamp it in your passport',
+];
+let hintStep = -1, hintTimer = 0, hintStart = null, horned = false;
+function showHint(step) {
+  hintStep = step; hintTimer = 0;
+  $('hint').hidden = step < 0 || step >= HINTS.length;
+  if (!$('hint').hidden) $('hint-text').textContent = HINTS[step]();
+  if (step >= HINTS.length) { try { localStorage.setItem('surat-hints', 'done'); } catch { /* private */ } }
+}
+function startHints() {
+  try { if (localStorage.getItem('surat-hints')) return; } catch { /* private */ }
+  hintStart = { x: player.pos.x, z: player.pos.z };
+  showHint(0);
+}
+function updateHints(dt) {
+  if (hintStep < 0 || hintStep >= HINTS.length) return;
+  hintTimer += dt;
+  const moved = hintStart && Math.hypot(player.pos.x - hintStart.x, player.pos.z - hintStart.z) > 25;
+  const done = [moved, hintTimer > 9, horned, state.visited.size > 0][hintStep];
+  if (done || hintTimer > 14) showHint(hintStep + 1);
+}
+
+// ----- off-screen mission pointer: edge chip with arrow + distance
+const edgeVec = new THREE.Vector3();
+function updateEdge() {
+  const el = $('edge');
+  if (!target || !running || cinematic) { el.hidden = true; return; }
+  edgeVec.set(target.pos.x, 3, target.pos.z).project(camera);
+  const behind = edgeVec.z > 1;
+  let x = edgeVec.x, y = edgeVec.y;
+  if (behind) { x = -x; y = -1; }
+  if (!behind && Math.abs(x) < 0.9 && Math.abs(y) < 0.85) { el.hidden = true; return; }
+  el.hidden = false; // measure before clamping so the chip never leaves the screen
+  const limX = Math.max(0.2, 1 - (el.offsetWidth / 2 + 6) / (innerWidth / 2));
+  const limY = Math.max(0.2, 1 - (el.offsetHeight / 2 + 6) / (innerHeight / 2));
+  const cx = Math.max(-limX, Math.min(limX, x)), cy = Math.max(-limY, Math.min(limY, y));
+  el.style.left = `${(cx * 0.5 + 0.5) * 100}%`;
+  el.style.top = `${(0.5 - cy * 0.5) * 100}%`;
+  el.querySelector('i').style.transform = `rotate(${Math.atan2(-(y - cy) || -y, (x - cx) || x)}rad)`;
+  const d = Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z);
+  el.querySelector('span').textContent = `${target.name} · ${d > 950 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`}`;
+}
 
 function toast(text) {
   $('toast').textContent = text;
@@ -365,6 +413,7 @@ function endArrival() {
   }
   showPanel(place.name, place.gu, `${greeting()} ${place.info} Your first mission is on its way.`);
   setTimeout(() => ($('card').hidden = true), 9000);
+  startHints();
   chime();
 }
 
@@ -394,7 +443,7 @@ function recover() {
 
 const keyActions = {
   KeyE: () => interact(),
-  KeyH: () => { horn(player.mode); traffic?.reactToHorn(player.pos.x, player.pos.z, (kind) => (kind === 'shout' ? shout() : horn(kind, 0.45))); },
+  KeyH: () => { horned = true; horn(player.mode); traffic?.reactToHorn(player.pos.x, player.pos.z, (kind) => (kind === 'shout' ? shout() : horn(kind, 0.45))); },
   KeyM: () => ($('places').hidden = !$('places').hidden),
   KeyP: () => !cinematic && shareRide(),
   KeyN: () => !cinematic && skipMission(),
@@ -438,22 +487,28 @@ function flyKite() {
 }
 
 // ------------------------------------------------------------- frame
-// Keep weaker phones smooth: ease the pixel ratio down if frames drag,
-// and give it back when there is headroom. Checked twice a second.
-let qualityTimer = 0, frameCost = 16;
+// Performance tiers for weak phones: 0 full, 1 balanced, 2 saver.
+// Frame cost moves the tier with hysteresis; each tier scales pixel
+// ratio, shadow map, bloom and particle counts together.
+let qualityTimer = 0, frameCost = 16, tierHold = 0;
 const maxRatio = Math.min(devicePixelRatio, touch ? 1.25 : 1.5);
+let qualityTier = touch && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4) ? 1 : 0;
+function applyTier() {
+  renderer.setPixelRatio([maxRatio, Math.min(maxRatio, 1), 0.75][qualityTier]);
+  resize();
+  sky.setQuality(qualityTier);
+  atmosphere?.setQuality(qualityTier);
+  monsoon?.setQuality(qualityTier);
+  if (qualityTier > 0) useBloom = false;
+}
 function adaptQuality(dt) {
   frameCost = frameCost * 0.95 + dt * 1000 * 0.05;
+  tierHold -= dt;
   if ((qualityTimer -= dt) > 0) return;
   qualityTimer = 0.5;
-  const ratio = renderer.getPixelRatio();
-  if (frameCost > 26 && ratio > 0.75) {
-    renderer.setPixelRatio(Math.max(0.75, ratio - 0.25));
-    resize();
-  } else if (frameCost < 13 && ratio < maxRatio) {
-    renderer.setPixelRatio(Math.min(maxRatio, ratio + 0.25));
-    resize();
-  }
+  if (tierHold > 0) return;
+  if (frameCost > 30 && qualityTier < 2) { qualityTier++; tierHold = 6; applyTier(); }
+  else if (frameCost < 12.5 && qualityTier > 0) { qualityTier--; tierHold = 10; applyTier(); }
 }
 
 const clock = new THREE.Timer();
@@ -589,6 +644,8 @@ function ride(dt, realDt) {
   askCoffee(realDt);
   surtiChatter(realDt);
 
+  updateHints(realDt);
+  updateEdge();
   arrow.visible = route.length > 1;
   if (arrow.visible) {
     let k = 0, best = Infinity;
@@ -655,6 +712,7 @@ async function boot() {
   city = await loadCity(scene, { radius: RANGE });
   atmosphere = createAtmosphere(scene, city, { touch });
   monsoon = createMonsoon(scene, { touch });
+  applyTier(); // weak phones start balanced, not full
   applyTime(state.time);
   traffic = createTraffic(scene, city, { count: touch ? 16 : 30 });
   effects = createEffects(scene);
@@ -708,6 +766,7 @@ async function boot() {
   click('btn-share', shareRide);
   click('btn-horn', keyActions.KeyH);
   click('mission-skip', skipMission);
+  click('hint-skip', () => showHint(HINTS.length));
   click('btn-play', openPlay);
   click('play-passport', () => { $('play-menu').hidden = true; passport.show(city); });
   click('play-deliver', () => { $('play-menu').hidden = true; activities.deliver(); });

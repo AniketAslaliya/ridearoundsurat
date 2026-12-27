@@ -332,6 +332,41 @@ export async function loadCity(scene, { radius }) {
     blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
   });
   const lampGlowGeo = new THREE.ConeGeometry(2.6, 7, 12, 1, true).translate(0, 3.6, 1.3);
+  // night-life registries: shared sign materials get a neon boost after
+  // dark, landmark glows (beacons, bridge deck lights, uplights) fade in
+  const neonMats = [...bannerMats];
+  const landmarkGlowMats = [];
+  const glowMat = (color, max) => {
+    const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false,
+      blending: THREE.AdditiveBlending, fog: false });
+    m.userData.max = max;
+    landmarkGlowMats.push(m);
+    return m;
+  };
+  // the Clock Tower face, hands set to Surat time right now
+  function clockFaceTexture() {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f7ecd2'; g.beginPath(); g.arc(128, 128, 124, 0, 7); g.fill();
+    g.lineWidth = 10; g.strokeStyle = '#3a241a'; g.beginPath(); g.arc(128, 128, 118, 0, 7); g.stroke();
+    g.fillStyle = '#3a241a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 34px Georgia, serif';
+    for (const [t, x, y] of [['12', 128, 34], ['3', 222, 128], ['6', 128, 222], ['9', 34, 128]]) g.fillText(t, x, y);
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2, r0 = i % 5 ? 104 : 96;
+      g.lineWidth = i % 5 ? 2 : 5; g.beginPath();
+      g.moveTo(128 + Math.sin(a) * r0, 128 - Math.cos(a) * r0);
+      g.lineTo(128 + Math.sin(a) * 110, 128 - Math.cos(a) * 110); g.stroke();
+    }
+    const ist = new Date(Date.now() + (330 + new Date().getTimezoneOffset()) * 60000);
+    const hand = (a, len, w) => { g.lineWidth = w; g.lineCap = 'round'; g.beginPath();
+      g.moveTo(128, 128); g.lineTo(128 + Math.sin(a) * len, 128 - Math.cos(a) * len); g.stroke(); };
+    hand(((ist.getHours() % 12) + ist.getMinutes() / 60) / 12 * Math.PI * 2, 58, 11);
+    hand((ist.getMinutes() + ist.getSeconds() / 60) / 60 * Math.PI * 2, 88, 7);
+    g.fillStyle = '#a62c25'; g.beginPath(); g.arc(128, 128, 9, 0, 7); g.fill();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+  }
 
   const white = new THREE.Color(1, 1, 1);
   const palette = ['#f3eee2', '#efe6d0', '#e9d3ae', '#f2d9c9', '#d9e4e6', '#dfe8d4', '#f6f3ec', '#e4b9a0', '#cfd6db', '#f0dfae'].map((c) => new THREE.Color(c));
@@ -370,6 +405,7 @@ export async function loadCity(scene, { radius }) {
     ['પાલ', 'Pal', 21.1830, 72.7820], ['ઉધના', 'Udhana', 21.1650, 72.8400],
   ].map(([gu, en, lat, lon]) => ({ gu, en, ...project(lat, lon) }));
   const brtsMat = new THREE.MeshBasicMaterial({ map: signTexture('BRTS · બસ સ્ટેશન', '#a62c25'), side: THREE.DoubleSide });
+  neonMats.push(brtsMat);
 
   function directionBoards(detail, junctions) {
     let placed = 0;
@@ -1064,6 +1100,32 @@ export async function loadCity(scene, { radius }) {
       best ||= { x, z, rot: 0 };
       const fx = Math.sin(best.rot), fz = Math.cos(best.rot);
       for (const k of [-70, 70]) add(spawn('cable_pylon'), best.x + fx * k, best.z + fz * k, best.rot, 1.3);
+      // stay cables fanning from each pylon leg to the deck edges, deck
+      // edge lights and red tip beacons — the bridge reads from far away
+      {
+        const px = fz, pz = -fx, pts = [], dots = [];
+        for (const k of [-70, 70]) for (const side of [-9.5, 9.5]) {
+          const tx = best.x + fx * k + px * side, tz = best.z + fz * k + pz * side;
+          for (let d = 18; d <= 66; d += 8) for (const dir of [-1, 1]) {
+            pts.push(tx, 40 - (66 - d) * 0.28, tz,
+              best.x + fx * (k + dir * d) + px * side, 1.2, best.z + fz * (k + dir * d) + pz * side);
+          }
+          const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), glowMat(0xff4438, 0.95));
+          beacon.position.set(tx, 42.5, tz); scene.add(beacon);
+        }
+        const cableGeo = new THREE.BufferGeometry();
+        cableGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+        scene.add(new THREE.LineSegments(cableGeo,
+          new THREE.LineBasicMaterial({ color: 0xf2e8d8, transparent: true, opacity: 0.55 })));
+        for (let d = -150; d <= 150; d += 10) for (const side of [-9.5, 9.5])
+          dots.push(best.x + fx * d + px * side, 1.7, best.z + fz * d + pz * side);
+        const dotGeo = new THREE.BufferGeometry();
+        dotGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(dots), 3));
+        const deck = new THREE.Points(dotGeo, new THREE.PointsMaterial({ color: 0xffc98a, size: 2.4,
+          transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+        deck.material.userData.max = 0.9; landmarkGlowMats.push(deck.material);
+        deck.frustumCulled = false; scene.add(deck);
+      }
       place.pos = vec(best.x - fx * 40, best.z - fz * 40);
       place.look = vec(best.x + fx * 40, best.z + fz * 40);
       place.radius = 70;
@@ -1129,6 +1191,7 @@ export async function loadCity(scene, { radius }) {
       const back = place.shop === 'golf' || place.shop === 'trampoline' ? box.back + 0.8 : 0.9;
       stampLandmark([at(-box.x, box.back), at(box.x, box.back), at(box.x, back), at(-box.x, back)]);
       const board = new THREE.Mesh(signGeo, new THREE.MeshBasicMaterial({ map: signTexture(place.name, place.favourite ? '#a5761b' : '#7a2f7a') }));
+      neonMats.push(board.material);
       add(board, ...at(0, box.front + 0.1), rot);
       board.scale.set(place.dish ? 6.4 : 7.4, place.dish ? 1 : 1.25, 1);
       board.position.y = sign;
@@ -1149,6 +1212,45 @@ export async function loadCity(scene, { radius }) {
       const road = nearestRoad(roads, s.x, s.z) || { x: s.x, z: s.z + 50 };
       const rot = Math.atan2(road.x - s.x, road.z - s.z);
       add(spawn(place.model), s.x, s.z, rot, scale);
+      if (place.model === 'clocktower') {
+        // big readable faces on all four sides, hands on Surat time
+        const faceMat = new THREE.MeshBasicMaterial({ map: clockFaceTexture() });
+        neonMats.push(faceMat);
+        for (let k = 0; k < 4; k++) {
+          const a = rot + k * Math.PI / 2;
+          const face = new THREE.Mesh(new THREE.CircleGeometry(2.35, 28), faceMat);
+          face.position.set(s.x + Math.sin(a) * 2.72, 17.2, s.z + Math.cos(a) * 2.72);
+          face.rotation.y = a; scene.add(face);
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.14, 8, 28),
+            new THREE.MeshStandardMaterial({ color: 0x3a241a, roughness: 0.7 }));
+          rim.position.copy(face.position); rim.rotation.y = a; scene.add(rim);
+        }
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), glowMat(0xffd27a, 0.9));
+        beacon.position.set(s.x, 25.6, s.z); scene.add(beacon);
+      } else if (place.model === 'castle') {
+        // floodlit bastions + name board over the gate, so the fort
+        // reads as the fort from across the river
+        const c = Math.cos(rot), sn = Math.sin(rot);
+        const at = (lx, lz) => [s.x + (lx * c + lz * sn) * scale, s.z + (-lx * sn + lz * c) * scale];
+        for (const lx of [-17, 17]) for (const lz of [-15, 15]) {
+          const [bx, bz] = at(lx, lz);
+          const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), glowMat(0xffb45e, 0.85));
+          beacon.position.set(bx, 13.4 * scale, bz); scene.add(beacon);
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(4.5, 13, 12, 1, true), glowMat(0xffc98a, 0.07));
+          cone.position.set(bx, 6.5, bz); scene.add(cone);
+        }
+        const board = new THREE.Mesh(signGeo, new THREE.MeshBasicMaterial({
+          map: signTexture('સુરતનો કિલ્લો · Surat Castle', '#7a3b1e'), side: THREE.DoubleSide }));
+        neonMats.push(board.material);
+        const [gx, gz] = at(0, 16.6);
+        board.scale.set(15, 3.3, 1); board.position.set(gx, 8.6 * scale, gz); board.rotation.y = rot;
+        scene.add(board);
+      } else if (place.model === 'diamond_bourse') {
+        // a ring of light around the plaza after dark
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(half + 7, 0.35, 6, 64).rotateX(Math.PI / 2),
+          glowMat(0x9fe8ff, 0.55));
+        ring.position.set(s.x, 0.5, s.z); scene.add(ring);
+      }
       const c = Math.cos(rot), sn = Math.sin(rot);
       stampLandmark([[b.min.x, b.min.z], [b.max.x, b.min.z], [b.max.x, b.max.z], [b.min.x, b.max.z]]
         .map(([px, pz]) => [s.x + (px * c + pz * sn) * scale, s.z + (-px * sn + pz * c) * scale]));
@@ -1207,10 +1309,15 @@ export async function loadCity(scene, { radius }) {
       return false;
     },
     setNight(amount) {
-      for (const m of windowMats) m.emissiveIntensity = amount;
+      // each facade family lights up differently — homes warm and patchy,
+      // glass towers cooler, shops brightest of all
+      const vary = [0.8, 1.15, 0.6, 1.35];
+      windowMats.forEach((m, i) => { m.emissiveIntensity = amount * vary[i]; });
       lampGlowMat.opacity = Math.min(0.16, amount * 0.13);
-      // the Tapi darkens and picks up the city lights after sunset
       const k = Math.min(1, amount);
+      for (const m of neonMats) m.color.setScalar(0.82 + k * 0.75); // signs turn neon
+      for (const m of landmarkGlowMats) m.opacity = k * m.userData.max;
+      // the Tapi darkens and picks up the city lights after sunset
       water.material.color.setRGB(0.36 - k * 0.2, 0.45 - k * 0.22, 0.41 - k * 0.12);
       water.material.emissive.setRGB(k * 0.05, k * 0.045, k * 0.02);
     },
