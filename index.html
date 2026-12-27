@@ -2,25 +2,49 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Ride Around Surat</title>
+  <title>Ride Around Surat · સુરત — drive the real city in your browser</title>
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <meta name="description" content="Fly, train or bus into Surat, then ride a scooter, auto or cycle to your favourite spots. A browser 3D game.">
+  <meta name="description" content="Land, train or bus into Surat and ride a scooter through 2,00,000 real buildings. Crash, explore, eat locho. A free browser game by Aniket Aslaliya.">
+  <meta name="author" content="Aniket Aslaliya">
+  <link rel="author" href="https://www.aniketaslaliya.dev">
+  <meta name="theme-color" content="#211650">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Can you ride across Surat without crashing? 🛵">
+  <meta property="og:description" content="The real streets of Surat as a 3D game, free in your browser. By Aniket Aslaliya.">
+  <meta property="og:image" content="%SITE%/preview.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="%SITE%/preview.jpg">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛵</text></svg>">
 </head>
 <body>
   <canvas id="c"></canvas>
 
   <section id="start">
-    <div class="sheet">
-      <h1>Ride Around Surat <span>સુરત</span></h1>
-      <p>Arrive in the city, grab a ride, and collect stamps at your favourite spots.</p>
-      <h2>Arrive</h2><div class="chips" id="arrivals"></div>
-      <h2>Then ride</h2><div class="chips" id="modes"></div>
-      <h2>Time of day</h2><div class="chips" id="times"></div>
-      <button id="go" disabled>Let’s go · ચાલો</button>
-      <div id="loading">Loading…</div>
-      <footer>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></footer>
+    <canvas id="intro-map"></canvas>
+    <div id="intro">
+      <div class="kicker">કેમ છો?</div>
+      <h1><span style="--i:0">S</span><span style="--i:1">U</span><span style="--i:2">R</span><span style="--i:3">A</span><span style="--i:4">T</span></h1>
+      <div id="intro-loading">Loading…</div>
+      <div id="intro-body" hidden>
+        <p>The real city, street by street. Ride it, eat it, crash into it.</p>
+        <div class="stats">
+          <div><b id="stat-buildings">0</b><small>real buildings</small></div>
+          <div><b id="stat-roads">0</b><small>real streets</small></div>
+          <div><b id="stat-places">0</b><small>spots to stamp</small></div>
+        </div>
+        <button id="enter" class="primary">Enter the city →</button>
+        <button id="again" class="quiet" hidden></button>
+        <div class="online" hidden></div>
+      </div>
+      <footer>
+        Developed by <a href="https://www.aniketaslaliya.dev" target="_blank" rel="noopener"><b>Aniket Aslaliya</b></a> ·
+        <button class="link" data-connect>Connect</button>
+        <button class="link" data-coffee hidden>☕ Buy me a coffee</button><br>
+        Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>,
+        <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>, Google Open Buildings, Microsoft (ODbL)
+      </footer>
     </div>
+    <div id="quiz" hidden></div>
   </section>
 
   <div id="cinema" hidden>
@@ -29,13 +53,20 @@
   </div>
 
   <div id="hud" hidden>
-    <div id="location"><b id="where">Surat</b><span id="where-gu"></span><em id="speed"></em></div>
+    <div id="location"><b id="where">Surat</b><span id="where-gu"></span></div>
+    <div id="stats"><span>⭐ <b id="score">0</b></span><span>💥 <b id="crash-count">0</b></span><div class="bar"><i id="damage"></i></div></div>
+    <div id="mission" hidden><small>MISSION</small><b id="mission-title"></b><span id="mission-meta"></span><button id="mission-skip" title="Another mission (N)">↻</button></div>
     <div id="tools">
       <button id="btn-places" title="Places (M)">📍 <span id="stamps"></span></button>
       <button id="btn-time" title="Time of day (T)">🌤</button>
+      <button id="btn-share" title="Share your ride (P)">📸</button>
+      <button id="btn-reset" title="Stuck? Back to road (R)">↩</button>
       <button id="btn-sound" title="Sound">🔊</button>
+      <button data-connect title="Connect with Aniket">👤</button>
+      <button data-coffee title="Buy me a coffee" hidden>☕</button>
     </div>
     <canvas id="minimap" width="220" height="220"></canvas>
+    <div id="speedo"><b id="speed">0</b><small>km/h</small></div>
     <div id="switch"></div>
     <button id="prompt" hidden></button>
     <div id="toast" hidden></div>
@@ -46,7 +77,42 @@
     <div id="places" hidden><h3>Surat passport</h3><div id="place-list"></div></div>
     <button id="btn-horn" title="Horn (H)">📣</button>
     <div id="pad"><div id="knob"></div></div>
-    <div id="help">WASD / arrows move · Shift boost · Space brake · E interact · H horn · 1–5 ride · M places · T time · drag to look</div>
+    <div id="help">WASD / arrows · Shift boost · Space brake · E interact · H horn · 1–5 ride · M places · N mission · P photo · R unstick</div>
+    <div class="online" id="online-hud" hidden></div>
+    <div id="credit">Ride Around Surat · by Aniket Aslaliya · © OpenStreetMap, Overture</div>
+  </div>
+
+  <div id="flash"></div>
+  <div id="boom"></div>
+  <div id="fade"></div>
+
+  <div id="coffee-nudge" class="nudge" hidden>
+    <button data-close="coffee-nudge" class="x" aria-label="Close">✕</button>
+    <b>Enjoying the ride? ☕</b>
+    <p>This game is free. I built it on a Sunday, and a coffee would make my day.</p>
+    <button class="primary" data-coffee>Buy Aniket a coffee</button>
+  </div>
+
+  <div id="support" class="modal" hidden>
+    <div>
+      <button data-close="support" class="x" aria-label="Close">✕</button>
+      <h3>Buy me a coffee ☕</h3>
+      <p>Totally optional. The game stays free.</p>
+      <div id="amounts" class="row-buttons"></div>
+      <canvas id="upi-qr"></canvas>
+      <p>Scan with any UPI app, or</p>
+      <a id="upi-pay" class="primary">Pay in UPI app</a>
+      <p class="upi"><span id="upi-id"></span> <button id="upi-copy">Copy</button></p>
+    </div>
+  </div>
+
+  <div id="connect" class="modal" hidden>
+    <div>
+      <button data-close="connect" class="x" aria-label="Close">✕</button>
+      <h3>Aniket Aslaliya</h3>
+      <p>Developer of Ride Around Surat. Say hello, report a missing street, or suggest a spot.</p>
+      <div id="links"></div>
+    </div>
   </div>
 
   <script type="module" src="/src/main.js"></script>

@@ -5,8 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const glowUniform = { value: 0.1 };
 
-export const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-export const glowMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+export const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.08 });
+export const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 });
 glowMat.onBeforeCompile = (shader) => {
   shader.uniforms.uGlow = glowUniform;
   shader.fragmentShader = 'uniform float uGlow;\n' + shader.fragmentShader.replace(

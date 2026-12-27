@@ -1,70 +1,74 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import './style.css';
 import { loadModels, glowUniform } from './assets.js';
-import { buildWorld, nearestNode, findPath, cellAt, nodes, WATER, SOLID } from './world.js';
+import { loadCity, WATER, SOLID, ROAD } from './city.js';
+import { createSky } from './sky.js';
 import { MODES, makeRig, animateRig, drive } from './vehicles.js';
 import { createTraffic } from './traffic.js';
+import { createEffects } from './effects.js';
+import { createGame } from './game.js';
 import { ARRIVALS } from './arrival.js';
-import { startAudio, setMuted, updateAudio, horn, chime, trainHorn } from './audio.js';
-import { $, TIMES, state, initStartScreen, markVisited, showPanel, renderPlaces, initMinimap, drawMinimap, createInput } from './ui.js';
+import { startAudio, setMuted, updateAudio, horn, shout, chime, trainHorn, crashSound } from './audio.js';
+import { initOnboarding, greeting } from './onboarding.js';
+import { initSupport } from './support.js';
+import { startPresence, makeShareCard, share } from './social.js';
+import { $, TIMES, state, markVisited, showPanel, renderPlaces, createMinimap, createInput } from './ui.js';
 
 const canvas = $('c');
 const touch = matchMedia('(pointer: coarse)').matches;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.25 : 1.75));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.25 : 1.5));
 renderer.shadowMap.enabled = !touch;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 4000);
-const hemi = new THREE.HemisphereLight(0xffffff, 0x776655, 1.2);
-const sun = new THREE.DirectionalLight(0xffffff, 2);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 500 });
-sun.shadow.bias = -0.0008;
-scene.add(hemi, sun, sun.target);
-scene.fog = new THREE.Fog(0xffffff, 150, 850);
-scene.background = new THREE.Color();
+const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 30000);
+const sky = createSky(renderer, scene);
 
-const SKY = {
-  morning: { sky: 0xf6cfae, sun: 0xffd9a8, power: 1.9, hemi: 1.25, glow: 0.12, dir: [200, 120, 80] },
-  noon: { sky: 0x9ed4ee, sun: 0xfff6e6, power: 2.3, hemi: 1.45, glow: 0.05, dir: [60, 230, 90] },
-  sunset: { sky: 0xe8857a, sun: 0xff8f52, power: 1.8, hemi: 1.0, glow: 0.45, dir: [-220, 70, 60] },
-  night: { sky: 0x141638, sun: 0x8ea2ff, power: 0.45, hemi: 0.45, glow: 1.25, dir: [-90, 180, -100] },
-};
-let sunOffset = new THREE.Vector3();
-function applyTime(name) {
-  const s = SKY[name];
-  scene.background.set(s.sky);
-  scene.fog.color.set(s.sky);
-  sun.color.set(s.sun);
-  sun.intensity = s.power;
-  hemi.intensity = s.hemi;
-  hemi.color.set(name === 'night' ? 0x8090d0 : 0xffffff);
-  glowUniform.value = s.glow;
-  sunOffset.set(...s.dir);
+// glow around lamps and lit windows after dark (desktop only)
+let composer = null, useBloom = false;
+if (!touch) {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.5, 0.82));
+  composer.addPass(new OutputPass());
 }
+const render = () => (useBloom ? composer.render() : renderer.render(scene, camera));
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
+  composer?.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
-  camera.fov = camera.aspect < 0.8 ? 75 : 62;
+  camera.fov = camera.aspect < 0.8 ? 74 : 62;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 resize();
-applyTime(state.time);
 
 // ------------------------------------------------------------- state
-let world, traffic, input, cinematic = null, running = false;
-const player = { mode: 'walk', pos: new THREE.Vector3(), heading: 0, speed: 0, lean: 0, rig: null };
+const RANGE = touch ? 520 : 850;
+let city, traffic, effects, game, input, drawMinimap, askCoffee;
+let cinematic = null, running = false, starting = false;
+const player = { mode: 'walk', pos: new THREE.Vector3(), heading: 0, speed: 0, lean: 0, skid: false, rig: null };
 let target = null, route = [], routeTimer = 0, nearby = null, boatDock = null, lastMode = 'scooter';
-let toastTimer = 0;
+let toastTimer = 0, cooldown = 0, slow = 0, thrown = null;
+
+function applyTime(name) {
+  state.time = name;
+  const glow = sky.set(name);
+  glowUniform.value = glow;
+  city?.setNight(glow * 1.1);
+  useBloom = Boolean(composer) && (name === 'night' || name === 'sunset');
+}
 
 const arrow = new THREE.Mesh(
-  new THREE.ConeGeometry(0.5, 1.5, 4).rotateX(Math.PI / 2),
-  new THREE.MeshBasicMaterial({ color: 0xffc629 }),
+  new THREE.ConeGeometry(0.28, 0.9, 4).rotateX(Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0xffc629, fog: false, transparent: true, opacity: 0.85 }),
 );
 arrow.visible = false;
 scene.add(arrow);
@@ -77,14 +81,17 @@ function toast(text) {
 
 function setMode(mode) {
   if (player.rig) scene.remove(player.rig);
+  if (thrown) scene.remove(thrown.driver);
+  thrown = null;
   player.mode = mode;
   player.speed = 0;
   player.lean = 0;
+  player.skid = false;
   player.rig = makeRig(mode);
   player.rig.rotation.order = 'YXZ';
-  scene.add(player.rig);
   player.rig.position.copy(player.pos);
   player.rig.rotation.y = player.heading;
+  scene.add(player.rig);
   for (const b of $('switch').children) b.classList.toggle('on', b.dataset.mode === mode);
 }
 
@@ -96,18 +103,31 @@ function chooseMode(mode) {
 
 // Stand in front of a place, looking at it.
 function moveTo(place, mode = player.mode) {
-  const look = place.look;
   player.pos.set(place.pos.x, 0, place.pos.z);
-  player.heading = Math.atan2(look.x - place.pos.x, look.z - place.pos.z);
+  player.heading = Math.atan2(place.look.x - place.pos.x, place.look.z - place.pos.z);
   setMode(mode === 'boat' ? lastMode : mode);
   input.view.yaw = 0;
-  input.view.pitch = 0.2;
-  camera.position.set(place.pos.x - Math.sin(player.heading) * 14, 6, place.pos.z - Math.cos(player.heading) * 14);
+  input.view.pitch = 0.16;
+  camera.position.set(place.pos.x - Math.sin(player.heading) * 12, 4, place.pos.z - Math.cos(player.heading) * 12);
+}
+
+function setTarget(place) {
+  target = place;
+  routeTimer = 0;
+  if (!place) route = [];
 }
 
 const actions = {
-  guide(p) { target = p; routeTimer = 0; toast(`Follow the yellow arrow to ${p.name}`); },
-  jump(p) { target = null; route = []; moveTo(p); },
+  guide(p) {
+    game.goTo(p, player);
+    toast(`Follow the yellow arrow to ${p.name}`);
+  },
+  async jump(p) {
+    $('fade').classList.add('on');
+    await city.ready(p.pos.x, p.pos.z);
+    moveTo(p);
+    $('fade').classList.remove('on');
+  },
 };
 
 function interact() {
@@ -119,7 +139,7 @@ function interact() {
   if (!nearby) return;
   chime();
   markVisited(nearby);
-  renderPlaces(world, actions);
+  renderPlaces(city, actions);
   if (nearby.dock) {
     boatDock = nearby;
     lastMode = player.mode;
@@ -129,38 +149,124 @@ function interact() {
   } else {
     showPanel(nearby.food ? `${nearby.food}!` : nearby.name, nearby.gu, nearby.info);
   }
-  if (state.visited.size === world.places.length) toast('🎉 Full Surat passport! તમે તો પાક્કા સુરતી!');
+  if (state.visited.size >= city.places.length) toast('🎉 Full Surat passport! તમે તો પાક્કા સુરતી!');
+}
+
+// ------------------------------------------------------------- crashes
+function crash(speed, dirX, dirZ) {
+  cooldown = 0.45;
+  const point = { x: player.pos.x + dirX * MODES[player.mode].radius, z: player.pos.z + dirZ * MODES[player.mode].radius };
+  effects.crash(point, speed);
+  crashSound(speed);
+  navigator.vibrate?.(Math.min(200, Math.round(speed * 8)));
+  const points = game.hit(speed);
+  if (speed < 6) return;
+  for (const id of ['flash', 'boom']) {
+    $(id).classList.remove('go');
+    void $(id).offsetWidth; // restart the animation
+  }
+  $('boom').innerHTML = `${speed > 17 ? 'ધડામ! BOOM!' : speed > 11 ? 'CRASH!' : 'Oops!'}<small>${Math.round(speed * 3.6)} km/h · +${points}</small>`;
+  $('flash').classList.add('go');
+  $('boom').classList.add('go');
+  if (speed > 11) slow = 0.7;
+  // two-wheeler riders tumble off (and always get back up)
+  const driver = player.rig.getObjectByName('driver');
+  if (speed > 13 && driver && !thrown && (player.mode === 'scooter' || player.mode === 'bicycle')) {
+    scene.attach(driver);
+    thrown = { driver, time: 2.4, v: new THREE.Vector3(dirX * speed * 0.35, 5.5, dirZ * speed * 0.35) };
+    player.speed = 0;
+  }
+}
+
+function collide() {
+  if (cooldown > 0 || player.mode === 'walk' || player.mode === 'boat') return;
+  const speed = Math.abs(player.speed);
+  if (speed < 2.5) return;
+  const way = Math.sign(player.speed);
+  const dx = Math.sin(player.heading) * way, dz = Math.cos(player.heading) * way;
+  const radius = MODES[player.mode].radius;
+  const x = player.pos.x + dx * radius, z = player.pos.z + dz * radius;
+  const car = traffic.hitTest(x, z, radius * 0.6);
+  if (car) {
+    traffic.knock(car, dx, dz, speed);
+    player.speed *= car.kind === 'bus' || car.kind === 'car' ? -0.2 : 0.35;
+    return crash(speed + 2, dx, dz);
+  }
+  for (const o of city.obstaclesNear(x, z)) {
+    if (Math.hypot(o.x - x, o.z - z) > o.r + radius * 0.5) continue;
+    effects.wreck(o, dx, dz, speed);
+    player.speed *= o.kind === 'car' ? -0.2 : 0.5;
+    return crash(speed, dx, dz);
+  }
+}
+
+// ------------------------------------------------------------- journey
+async function start() {
+  if (starting) return;
+  starting = true;
+  startAudio();
+  const a = ARRIVALS[state.arrival];
+  const place = city.places.find((p) => p.id === a.place);
+  $('fade').classList.add('on');
+  await city.ready(place.pos.x, place.pos.z);
+  $('start').hidden = true;
+  applyTime(state.time);
+  running = true;
+  $('cinema').hidden = false;
+  cinematic = a.make(scene, city, camera);
+  cinematic.t = 0;
+  if (cinematic.sound === 'rail') trainHorn();
+  $('fade').classList.remove('on');
 }
 
 function endArrival() {
+  if (!cinematic) return;
   const a = ARRIVALS[state.arrival];
   cinematic.update(cinematic.duration, 0.016);
   cinematic = null;
   $('cinema').hidden = true;
   $('hud').hidden = false;
-  const place = world.places.find((p) => p.id === a.place);
+  const place = city.places.find((p) => p.id === a.place);
   moveTo(place, state.mode);
-  showPanel(place.name, place.gu, `${place.info} Pick a spot from Places, or just ride.`);
+  game.start(state.vibe);
+  showPanel(place.name, place.gu, `${greeting()} ${place.info} Your first mission is on its way.`);
+  setTimeout(() => ($('card').hidden = true), 9000);
   chime();
 }
 
-function start() {
-  startAudio();
-  $('start').hidden = true;
-  $('hud').hidden = true;
-  $('cinema').hidden = false;
-  running = true;
-  cinematic = ARRIVALS[state.arrival].make(scene, world, camera);
-  cinematic.t = 0;
-  if (cinematic.sound === 'rail') trainHorn();
+async function shareRide() {
+  render(); // the drawing buffer is only readable right after a render
+  const card = makeShareCard(renderer.domElement, [
+    state.name || 'A rider', `${game.score.toLocaleString('en-IN')} points`, `${state.visited.size}/${city.places.length} spots`, `${game.crashes} crashes`,
+  ]);
+  const result = await share(card, `I just rode around Surat 🛵 ${game.score} points, ${game.crashes} crashes. Beat me:`);
+  if (result === 'downloaded') toast('Photo saved. Post it and tag your Surti friends!');
+}
+
+// put a stuck rider back on the nearest road
+function recover() {
+  if (player.mode === 'boat') return interact();
+  for (let d = 2; d < 200; d += 2) {
+    for (let k = 0; k < 24; k++) {
+      const x = player.pos.x + Math.cos((k / 24) * 6.283) * d, z = player.pos.z + Math.sin((k / 24) * 6.283) * d;
+      if (city.cellAt(x, z) !== ROAD) continue;
+      player.pos.set(x, 0, z);
+      setMode(player.mode);
+      game.damage = 0;
+      return;
+    }
+  }
 }
 
 const keyActions = {
   KeyE: () => interact(),
   KeyH: () => horn(player.mode),
   KeyM: () => ($('places').hidden = !$('places').hidden),
-  KeyT: () => { state.time = TIMES[(TIMES.indexOf(state.time) + 1) % TIMES.length]; applyTime(state.time); },
-  Escape: () => { $('card').hidden = $('places').hidden = true; },
+  KeyP: () => !cinematic && shareRide(),
+  KeyN: () => !cinematic && game.skip(player),
+  KeyR: () => !cinematic && recover(),
+  KeyT: () => applyTime(TIMES[(TIMES.indexOf(state.time) + 1) % TIMES.length]),
+  Escape: () => { for (const id of ['card', 'places', 'support', 'connect']) $(id).hidden = true; },
   Enter: () => cinematic && endArrival(),
   Digit1: () => chooseMode('walk'),
   Digit2: () => chooseMode('bicycle'),
@@ -171,40 +277,45 @@ const keyActions = {
 
 // ------------------------------------------------------------- frame
 const clock = new THREE.Timer();
-const camGoal = new THREE.Vector3(), lookAt = new THREE.Vector3();
+const camGoal = new THREE.Vector3();
 let time = 0, hudTimer = 0;
 
 function followCamera(dt, drivingInput) {
   const view = input.view, spec = MODES[player.mode];
-  // swing back behind the vehicle once the player stops dragging
   view.dragged -= dt;
   if (view.dragged < 0 && Math.abs(player.speed) > 1 && (player.mode !== 'walk' || drivingInput.y > 0)) {
-    view.yaw *= Math.exp(-2.5 * dt);
-    if (player.mode === 'walk') view.yaw = 0;
+    view.yaw = player.mode === 'walk' ? 0 : view.yaw * Math.exp(-2.5 * dt);
   }
   const behind = player.mode === 'walk' ? view.yaw : player.heading + view.yaw;
-  const dist = spec.cam * view.zoom;
+  const dist = spec.cam * view.zoom + Math.abs(player.speed) * 0.08;
+  const focus = thrown ? thrown.driver.position : player.pos;
   camGoal.set(
-    player.pos.x - Math.sin(behind) * Math.cos(view.pitch) * dist,
-    1.6 + Math.sin(view.pitch) * dist,
-    player.pos.z - Math.cos(behind) * Math.cos(view.pitch) * dist,
+    focus.x - Math.sin(behind) * Math.cos(view.pitch) * dist,
+    1.7 + Math.sin(view.pitch) * dist,
+    focus.z - Math.cos(behind) * Math.cos(view.pitch) * dist,
   );
-  // keep the camera out of buildings
-  for (let i = 1; i <= 8; i++) {
+  // rise above walls rather than pass through them
+  for (let i = 2; i <= 8; i++) {
     const k = i / 8;
-    const x = player.pos.x + (camGoal.x - player.pos.x) * k, z = player.pos.z + (camGoal.z - player.pos.z) * k;
-    if (cellAt(x, z) === SOLID && camGoal.y < 14) { camGoal.y += (1 - k) * 14 + 4; break; }
+    if (city.cellAt(focus.x + (camGoal.x - focus.x) * k, focus.z + (camGoal.z - focus.z) * k) === SOLID && camGoal.y < 16) {
+      camGoal.y = Math.min(20, camGoal.y + (1 - k) * 16 + 5);
+      break;
+    }
   }
-  camera.position.lerp(camGoal, 1 - Math.exp(-9 * dt));
-  lookAt.set(player.pos.x, 1.8, player.pos.z);
-  camera.lookAt(lookAt);
+  camera.position.lerp(camGoal, 1 - Math.exp(-8 * dt));
+  camera.lookAt(focus.x, 1.7, focus.z);
+  const fov = (camera.aspect < 0.8 ? 74 : 62) + Math.min(16, Math.max(0, Math.abs(player.speed) - 12) * 0.7);
+  if (Math.abs(camera.fov - fov) > 0.1) {
+    camera.fov += (fov - camera.fov) * Math.min(1, dt * 4);
+    camera.updateProjectionMatrix();
+  }
 }
 
 function updateHud(dt) {
   if ((toastTimer -= dt) < 0) $('toast').hidden = true;
   nearby = null;
   let closest = null, cd = Infinity;
-  for (const p of world.places) {
+  for (const p of city.places) {
     const d = Math.hypot(p.pos.x - player.pos.x, p.pos.z - player.pos.z);
     if (d < cd) { cd = d; closest = p; }
     if (d < p.radius && player.mode !== 'boat') nearby = p;
@@ -215,93 +326,131 @@ function updateHud(dt) {
     const what = player.mode === 'boat' ? 'return the boat' : nearby.dock ? 'take a boat' : nearby.food ? `eat ${nearby.food.toLowerCase()}` : `see ${nearby.name}`;
     prompt.textContent = `${touch ? 'Tap' : 'Press E'} to ${what}`;
   }
-  if (target && Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) < target.radius) {
-    toast(`You reached ${target.name}`);
-    target = null;
-    route = [];
-  }
   if (target && (routeTimer -= dt) <= 0) {
-    routeTimer = 1.5;
-    route = findPath(nearestNode(player.pos.x, player.pos.z), target.node);
+    routeTimer = 2;
+    route = city.router.path(city.router.nearest(player.pos.x, player.pos.z), target.node);
+    route.push({ x: target.pos.x, z: target.pos.z });
   }
   if ((hudTimer -= dt) > 0) return;
   hudTimer = 0.1;
-  let road = '';
-  let rd = 30;
-  for (const r of world.roads) {
-    if (!r.n) continue;
-    for (const [x, z] of r.p) {
-      const d = Math.abs(x - player.pos.x) + Math.abs(z - player.pos.z);
-      if (d < rd) { rd = d; road = r.n; }
+  // real street name under the wheels, else the neighbourhood
+  let road = '', rd = 18;
+  for (const tile of city.loaded.values()) {
+    if (Math.abs(tile.x - player.pos.x) > 400 || Math.abs(tile.z - player.pos.z) > 400) continue;
+    for (const r of tile.roads) {
+      if (r.name < 0) continue;
+      for (let i = 1; i < r.pts.length; i++) {
+        const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
+        const dx = bx - ax, dz = bz - az;
+        const t = Math.max(0, Math.min(1, ((player.pos.x - ax) * dx + (player.pos.z - az) * dz) / (dx * dx + dz * dz || 1)));
+        const d = Math.hypot(player.pos.x - ax - dx * t, player.pos.z - az - dz * t);
+        if (d < rd) { rd = d; road = city.names[r.name]; }
+      }
     }
   }
-  $('where').textContent = cd < 60 ? closest.name : road || (cellAt(player.pos.x, player.pos.z) === WATER ? 'On the Tapi' : 'Surat');
-  $('where-gu').textContent = cd < 60 ? closest.gu : 'સુરત';
-  $('speed').textContent = `${Math.round(Math.abs(player.speed) * 3.6)} km/h`;
-  drawMinimap(world, player, route, target);
+  let area = 'Surat', ad = 2200;
+  for (const [name, x, z] of city.areas) {
+    const d = Math.hypot(x - player.pos.x, z - player.pos.z);
+    if (d < ad) { ad = d; area = name; }
+  }
+  const atPlace = cd < 70;
+  $('where').textContent = atPlace ? closest.name : road || (city.cellAt(player.pos.x, player.pos.z) === WATER ? 'On the Tapi' : area);
+  $('where-gu').textContent = atPlace ? closest.gu : area === 'Surat' ? 'સુરત' : area;
+  $('speed').textContent = Math.round(Math.abs(player.speed) * 3.6);
+  drawMinimap(player, route, target);
+}
+
+function ride(dt, realDt) {
+  const i = thrown ? { x: 0, y: 0, boost: false, brake: true } : input.read();
+  cooldown -= realDt;
+  const before = Math.sign(player.speed || 1);
+  const wall = drive(city, player, i, input.view.yaw, dt);
+  if (wall > 4 && cooldown <= 0 && player.mode !== 'walk') crash(wall, Math.sin(player.heading) * before, Math.cos(player.heading) * before);
+  collide();
+  player.rig.position.copy(player.pos);
+  player.rig.rotation.y = player.heading;
+  player.rig.rotation.z = player.mode === 'scooter' || player.mode === 'bicycle' ? -player.lean * 0.45 : -player.lean * 0.03;
+  if (player.mode === 'boat') player.rig.position.y = Math.sin(time * 2) * 0.08;
+  animateRig(player.rig, player.speed, time, dt);
+
+  if (thrown) {
+    const d = thrown.driver;
+    thrown.time -= dt;
+    thrown.v.y -= 16 * dt;
+    d.position.addScaledVector(thrown.v, dt);
+    if (d.position.y > 0.3) { d.rotation.x += 9 * dt; d.rotation.z += 5 * dt; }
+    else { d.position.y = 0.3; thrown.v.multiplyScalar(0.8); d.rotation.set(-1.55, d.rotation.y, 0); }
+    if (thrown.time <= 0) { setMode(player.mode); toast('Back on the road. Chalo!'); }
+  }
+  if (game.damage > 55 && Math.random() < dt * 14) effects.exhaust(player.pos.x, 0.9, player.pos.z, true);
+  if (player.skid && Math.random() < dt * 30) effects.exhaust(player.pos.x - Math.sin(player.heading), 0.2, player.pos.z - Math.cos(player.heading), false);
+
+  followCamera(realDt, i);
+  updateAudio(player.mode, player.speed, realDt, { skid: player.skid, night: state.time === 'night' });
+  traffic.update(player, time, dt, (kind) => (kind === 'shout' ? shout() : horn(kind, 0.5)));
+  game.update(player, dt);
+  updateHud(realDt);
+  askCoffee(realDt);
+
+  arrow.visible = route.length > 1;
+  if (arrow.visible) {
+    let k = 0, best = Infinity;
+    route.forEach((n, j) => { const d = Math.hypot(n.x - player.pos.x, n.z - player.pos.z); if (d < best) { best = d; k = j; } });
+    const nxt = route[Math.min(route.length - 1, k + 1)];
+    arrow.position.set(player.pos.x, 3.6 + Math.sin(time * 4) * 0.15, player.pos.z);
+    arrow.rotation.y = Math.atan2(nxt.x - player.pos.x, nxt.z - player.pos.z);
+  }
 }
 
 function frame() {
   clock.update();
-  const dt = Math.min(0.05, clock.getDelta());
+  const realDt = Math.min(0.05, clock.getDelta());
+  slow = Math.max(0, slow - realDt);
+  const dt = realDt * (slow > 0 ? 0.35 : 1); // slow motion on a big hit
   time += dt;
   let focus = player.pos;
   if (cinematic) {
-    cinematic.t += dt;
-    focus = cinematic.update(cinematic.t, dt);
+    cinematic.t += realDt;
+    focus = cinematic.update(cinematic.t, realDt);
     const caption = cinematic.captions.filter(([at]) => at <= cinematic.t).at(-1)[1];
     if ($('caption').textContent !== caption) $('caption').textContent = caption;
-    updateAudio(cinematic.sound, 14, dt);
+    updateAudio(cinematic.sound, 14, realDt);
     if (cinematic.t >= cinematic.duration) endArrival();
   } else if (running) {
-    const i = input.read();
-    drive(player, i, input.view.yaw, dt);
-    player.rig.position.copy(player.pos);
-    player.rig.rotation.y = player.heading;
-    player.rig.rotation.z = player.mode === 'scooter' || player.mode === 'bicycle' ? -player.lean * 0.3 : 0;
-    if (player.mode === 'boat') player.rig.position.y = Math.sin(time * 2) * 0.08;
-    animateRig(player.rig, player.speed, time, dt);
-    followCamera(dt, i);
-    updateAudio(player.mode, player.speed, dt);
-    traffic(player, time, dt);
-    updateHud(dt);
-    arrow.visible = route.length > 1;
-    if (arrow.visible) {
-      let k = 0, best = Infinity;
-      route.forEach((n, j) => { const d = Math.hypot(n.x - player.pos.x, n.z - player.pos.z); if (d < best) { best = d; k = j; } });
-      const next = route[Math.min(route.length - 1, k + 2)];
-      arrow.position.set(player.pos.x, 4.2 + Math.sin(time * 4) * 0.2, player.pos.z);
-      arrow.rotation.y = Math.atan2(next.x - player.pos.x, next.z - player.pos.z);
-    }
+    ride(dt, realDt);
+    effects.shakeCamera(camera, realDt, time);
   } else {
-    // slow flight over the old city behind the start screen
-    const c = world.places.find((p) => p.id === 'castle').pos;
-    camera.position.set(c.x + Math.sin(time * 0.05) * 240, 95, c.z + Math.cos(time * 0.05) * 240);
-    camera.lookAt(c.x, 0, c.z);
+    // slow orbit over the old city behind the questions
+    const c = city.places.find((p) => p.id === 'castle').look;
+    camera.position.set(c.x + Math.sin(time * 0.04 + 2) * 230, 105, c.z + Math.cos(time * 0.04 + 2) * 230);
+    camera.lookAt(c.x + 60, 0, c.z);
     focus = c;
   }
-
-  const range = 700 + Math.max(0, camera.position.y) * 2;
-  for (const chunk of world.chunks) chunk.group.visible = Math.hypot(chunk.x - camera.position.x, chunk.z - camera.position.z) < range;
-  scene.fog.far = 750 + camera.position.y * 4;
-  sun.position.copy(focus).add(sunOffset);
-  sun.target.position.copy(focus);
-  world.waterTex.offset.x = (time * 0.01) % 1;
-  renderer.render(scene, camera);
+  effects.update(dt);
+  city.update(focus.x, focus.z, RANGE);
+  scene.fog.far = RANGE + Math.max(0, camera.position.y - 20) * 4;
+  scene.fog.near = scene.fog.far * 0.2;
+  sky.follow(focus, camera);
+  city.ripples.offset.set((time * 0.012) % 1, (time * 0.007) % 1);
+  render();
 }
 
 // ------------------------------------------------------------- boot
 async function boot() {
-  const progress = (t) => ($('loading').textContent = t);
+  const progress = (t) => ($('intro-loading').textContent = t);
+  applyTime(state.time);
   progress('Loading models…');
   await loadModels((f) => progress(`Loading models… ${Math.round(f * 100)}%`));
   progress('Laying out the streets of Surat…');
-  await new Promise((r) => setTimeout(r, 30));
-  world = await buildWorld(scene);
-  traffic = createTraffic(scene);
-  initMinimap(world);
+  city = await loadCity(scene, { radius: RANGE });
+  applyTime(state.time);
+  traffic = createTraffic(scene, city, { count: touch ? 16 : 30 });
+  effects = createEffects(scene);
+  game = createGame(city, { onTarget: setTarget, onToast: toast, onChime: chime });
+  drawMinimap = createMinimap(city);
   input = createInput(canvas, { key: (code) => running && keyActions[code]?.() });
-  renderPlaces(world, actions);
+  renderPlaces(city, actions);
+  askCoffee = initSupport();
 
   for (const [mode, m] of Object.entries(MODES)) {
     if (mode === 'boat') continue;
@@ -312,30 +461,38 @@ async function boot() {
     b.onclick = () => { chooseMode(mode); b.blur(); };
     $('switch').append(b);
   }
-  $('skip').onclick = () => cinematic && endArrival();
-  $('prompt').onclick = () => interact();
-  $('card-close').onclick = () => ($('card').hidden = true);
-  $('btn-places').onclick = (e) => { $('places').hidden = !$('places').hidden; e.currentTarget.blur(); };
-  $('btn-time').onclick = (e) => { keyActions.KeyT(); e.currentTarget.blur(); };
-  $('btn-horn').onclick = (e) => { horn(player.mode); e.currentTarget.blur(); };
-  $('btn-sound').onclick = (e) => {
+  const click = (id, fn) => ($(id).onclick = (e) => { e.currentTarget.blur(); fn(); });
+  click('skip', endArrival);
+  click('prompt', interact);
+  click('card-close', () => ($('card').hidden = true));
+  click('btn-places', keyActions.KeyM);
+  click('btn-time', keyActions.KeyT);
+  click('btn-share', shareRide);
+  click('btn-horn', () => horn(player.mode));
+  click('mission-skip', () => game.skip(player));
+  click('btn-reset', recover);
+  click('btn-sound', () => {
     state.muted = !state.muted;
     setMuted(state.muted);
-    e.currentTarget.textContent = state.muted ? '🔇' : '🔊';
-    e.currentTarget.blur();
-  };
+    $('btn-sound').textContent = state.muted ? '🔇' : '🔊';
+  });
 
-  initStartScreen(start, applyTime);
-  $('loading').hidden = true;
-  $('go').disabled = false;
+  initOnboarding(city, { onTime: applyTime, onStart: start });
+  startPresence(({ online, visits }) => {
+    for (const el of document.querySelectorAll('.online')) {
+      el.textContent = `🟢 ${online} riding now · ${visits.toLocaleString('en-IN')} visits`;
+      el.hidden = false;
+    }
+  });
   renderer.setAnimationLoop(frame);
 
   if (import.meta.env.DEV) {
-    window.surat = { findPath, world, player, state, scene, camera, start, endArrival, actions, renderer, get cinematic() { return cinematic; } };
+    window.surat = { city, player, state, game, scene, camera, start, endArrival, actions, renderer, traffic, get cinematic() { return cinematic; } };
   }
 }
 
 boot().catch((e) => {
   console.error(e);
-  $('loading').textContent = `Could not load: ${e.message}`;
+  $('intro-loading').hidden = false;
+  $('intro-loading').textContent = `Could not load: ${e.message}`;
 });

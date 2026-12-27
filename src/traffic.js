@@ -1,79 +1,128 @@
-// Autos, scooters and people that roam the streets around the player.
-import { nodes } from './world.js';
+// Autos, scooters, buses and people on the real streets around the rider.
+import * as THREE from 'three';
 import { makeRig, animateRig } from './vehicles.js';
 import { spawn } from './assets.js';
 
-const NEAR = 40, FAR = 260;
+const NEAR = 45, FAR = 240;
+const RADIUS = { bus: 3.2, car: 1.7, auto: 1.3, scooter: 0.9, bicycle: 0.8, walker: 0.5 };
 
-export function createTraffic(scene) {
+export function createTraffic(scene, city, { count }) {
   const agents = [];
-  const add = (rig, speed, walker) => {
+  const add = (kind, rig, speed) => {
+    rig.visible = false;
     scene.add(rig);
-    agents.push({ rig, speed, walker, from: -1, to: -1, t: 0, width: 8 });
+    agents.push({ kind, rig, speed, walker: kind === 'walker', r: RADIUS[kind], from: null, to: null, t: 0, w: 8,
+      knocked: 0, velocity: new THREE.Vector3(), spin: new THREE.Vector3(), dodge: 0, side: 1, honked: 0 });
   };
-  const kinds = ['auto', 'auto', 'auto', 'scooter', 'scooter', 'scooter', 'scooter', 'car', 'car', 'bicycle'];
-  for (let i = 0; i < 36; i++) {
-    const kind = kinds[i % kinds.length];
-    add(makeRig(kind), kind === 'bicycle' ? 4 : 7 + (i % 5), false);
+  const kinds = ['scooter', 'scooter', 'auto', 'scooter', 'car', 'auto', 'scooter', 'bicycle', 'car', 'auto'];
+  for (let i = 0; i < count; i++) {
+    const kind = i % 16 === 15 ? 'bus' : kinds[i % kinds.length];
+    add(kind, kind === 'bus' ? spawn('bus') : makeRig(kind), kind === 'bicycle' ? 4 : kind === 'bus' ? 7 : 7 + (i % 6));
   }
-  for (let i = 0; i < 4; i++) add(spawn('bus'), 7, false);
-  for (let i = 0; i < 40; i++) add(spawn(i % 2 ? 'man' : 'woman'), 1.3 + (i % 3) * 0.2, true);
+  for (let i = 0; i < count; i++) add('walker', spawn(i % 2 ? 'man' : 'woman'), 1.1 + (i % 4) * 0.2);
 
-  let candidates = [];
-  let refresh = 0;
+  let candidates = [], refresh = 0;
 
   function respawn(a, px, pz) {
-    if (!candidates.length) return false;
-    const from = candidates[Math.floor(Math.random() * candidates.length)];
-    const links = nodes[from].links;
-    if (!links.length) return false;
-    const l = links[Math.floor(Math.random() * links.length)];
-    a.from = from;
-    a.to = l.to;
-    a.width = l.w;
-    a.t = 0;
-    return Math.hypot(nodes[from].x - px, nodes[from].z - pz) > NEAR;
+    for (let tries = 0; tries < 6; tries++) {
+      const key = candidates[(Math.random() * candidates.length) | 0];
+      const n = city.nodes.get(key);
+      if (!n || !n.links.length || Math.hypot(n.x - px, n.z - pz) < NEAR) continue;
+      const l = n.links[(Math.random() * n.links.length) | 0];
+      if (a.kind === 'bus' && l.w < 8.5) continue;
+      Object.assign(a, { from: key, to: l.to, w: l.w, t: 0, knocked: 0, dodge: 0 });
+      a.rig.rotation.set(0, Math.atan2(city.nodes.get(l.to)?.x - n.x || 0, city.nodes.get(l.to)?.z - n.z || 1), 0);
+      return true;
+    }
+    a.from = null;
+    a.rig.visible = false;
+    return false;
   }
 
-  return function update(player, time, dt) {
+  function update(player, time, dt, onHonk) {
     const { x: px, z: pz } = player.pos;
-    refresh -= dt;
-    if (refresh <= 0) {
-      refresh = 2;
+    if ((refresh -= dt) <= 0) {
+      refresh = 1.5;
       candidates = [];
-      nodes.forEach((n, i) => { const d = Math.hypot(n.x - px, n.z - pz); if (d < FAR * 0.85) candidates.push(i); });
+      for (const [key, n] of city.nodes) if (Math.abs(n.x - px) < FAR * 0.7 && Math.abs(n.z - pz) < FAR * 0.7) candidates.push(key);
     }
     for (const a of agents) {
-      let n = nodes[a.from];
-      if (!n || Math.hypot(a.rig.position.x - px, a.rig.position.z - pz) > FAR) {
-        a.rig.visible = a.from >= 0 && false;
-        if (!respawn(a, px, pz)) { a.from = -1; continue; }
-        n = nodes[a.from];
+      const p = a.rig.position;
+      if (a.knocked > 0) { // tumbling after a crash
+        a.knocked -= dt;
+        a.velocity.y -= 18 * dt;
+        p.addScaledVector(a.velocity, dt);
+        a.rig.rotation.x += a.spin.x * dt;
+        a.rig.rotation.y += a.spin.y * dt;
+        a.rig.rotation.z += a.spin.z * dt;
+        if (p.y < 0) {
+          p.y = 0;
+          a.velocity.multiplyScalar(0.55);
+          a.velocity.y = Math.abs(a.velocity.y) * 0.5;
+          a.spin.multiplyScalar(0.6);
+        }
+        if (a.knocked <= 0) respawn(a, px, pz);
+        continue;
       }
-      let m = nodes[a.to];
-      let len = Math.hypot(m.x - n.x, m.z - n.z) || 1;
+      let n = a.from && city.nodes.get(a.from), m = a.to && city.nodes.get(a.to);
+      if (!n || !m || Math.hypot(p.x - px, p.z - pz) > FAR) {
+        if (!candidates.length || !respawn(a, px, pz)) { a.rig.visible = false; continue; }
+        n = city.nodes.get(a.from);
+        m = city.nodes.get(a.to);
+        if (!m) continue;
+      }
+      const len = Math.hypot(m.x - n.x, m.z - n.z) || 1;
       const dx = (m.x - n.x) / len, dz = (m.z - n.z) / len;
-      // left-hand traffic; walkers keep to the edge
-      const off = a.walker ? a.width / 2 + 0.6 : a.width / 4;
+      const off = (a.walker ? a.w / 2 + 1.1 : a.w / 4) + a.dodge * a.side; // left-hand traffic
       const x = n.x + dx * a.t + dz * off, z = n.z + dz * a.t - dx * off;
-      // stop for the player instead of driving through
-      const ahead = (px - x) * dx + (pz - z) * dz;
-      const blocked = !a.walker && ahead > 0 && ahead < 7 && Math.abs((px - x) * dz - (pz - z) * dx) < 2;
+      const near = Math.hypot(px - x, pz - z);
+      let blocked = false;
+      if (a.walker) { // people jump out of the way; they are never run over
+        const danger = near < 4 && Math.abs(player.speed) > 2;
+        if (danger && a.dodge < 0.1) {
+          a.side = (px - x) * dz - (pz - z) * dx > 0 ? -1 : 1;
+          onHonk?.('shout');
+        }
+        a.dodge += ((danger ? 2.6 : 0) - a.dodge) * Math.min(1, dt * (danger ? 9 : 1.5));
+      } else {
+        const ahead = (px - x) * dx + (pz - z) * dz;
+        blocked = ahead > 0 && ahead < 8 && Math.abs((px - x) * dz - (pz - z) * dx) < 1.8;
+        if (blocked && time - a.honked > 3 && Math.random() < dt) { a.honked = time; onHonk?.(a.kind); }
+      }
       if (!blocked) a.t += a.speed * dt;
       if (a.t >= len) {
-        const links = m.links.filter((l) => l.to !== a.from);
-        const l = links.length ? links[Math.floor(Math.random() * links.length)] : m.links[0];
+        const ahead = m.links.filter((l) => l.to !== a.from);
+        const l = ahead.length ? ahead[(Math.random() * ahead.length) | 0] : m.links[0];
+        if (!l) { a.from = null; continue; }
         a.from = a.to;
         a.to = l.to;
-        a.width = l.w;
+        a.w = l.w;
         a.t -= len;
       }
       a.rig.visible = true;
-      a.rig.position.set(x, 0, z);
+      p.set(x, a.walker && a.dodge > 0.3 && a.dodge < 2.3 ? Math.sin((a.dodge / 2.6) * Math.PI) * 0.6 : 0, z);
       const heading = Math.atan2(dx, dz);
       const diff = Math.atan2(Math.sin(heading - a.rig.rotation.y), Math.cos(heading - a.rig.rotation.y));
       a.rig.rotation.y += diff * Math.min(1, dt * 6);
+      a.rig.rotation.x = a.rig.rotation.z = 0;
       animateRig(a.rig, blocked ? 0 : a.speed, time, dt);
     }
-  };
+  }
+
+  function hitTest(x, z, radius) {
+    for (const a of agents) {
+      if (a.walker || a.knocked > 0 || !a.rig.visible) continue;
+      if (Math.hypot(a.rig.position.x - x, a.rig.position.z - z) < a.r + radius) return a;
+    }
+    return null;
+  }
+
+  function knock(a, dirX, dirZ, speed) {
+    const heavy = a.kind === 'bus' ? 0.15 : a.kind === 'car' ? 0.5 : 1;
+    a.knocked = 3.5;
+    a.velocity.set(dirX * speed * 0.7 * heavy, 1 + speed * 0.2 * heavy, dirZ * speed * 0.7 * heavy);
+    a.spin.set((Math.random() - 0.5) * 6 * heavy, (Math.random() - 0.5) * 8 * heavy, (Math.random() - 0.5) * 6 * heavy);
+  }
+
+  return { update, hitTest, knock };
 }

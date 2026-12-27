@@ -1,5 +1,7 @@
 node_modules/
 dist/
 .venv/
+.venv-data/
+cache/
 blender/preview.png
 *.blend1

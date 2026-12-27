@@ -1,13 +1,13 @@
 // Vehicle handling, and animation of wheels and walking people.
 import { spawn } from './assets.js';
-import { cellAt, WATER, SOLID } from './world.js';
+import { WATER, SOLID } from './city.js';
 
 export const MODES = {
-  walk: { label: 'On foot', gu: 'પગપાળા', icon: '🚶', max: 7, accel: 30, turn: 10, cam: 8, radius: 0.5 },
-  bicycle: { label: 'Cycle', gu: 'સાયકલ', icon: '🚲', max: 12, accel: 6, turn: 2.4, cam: 9, radius: 0.7, seat: [0, 0.28, 0.2] },
-  scooter: { label: 'Scooter', gu: 'એક્ટિવા', icon: '🛵', max: 22, accel: 10, turn: 2.3, cam: 10, radius: 0.7, seat: [0, 0.14, 0.18] },
-  auto: { label: 'Auto', gu: 'રિક્ષા', icon: '🛺', max: 18, accel: 7, turn: 1.9, cam: 11, radius: 1.1, seat: [0, 0.05, -0.25] },
-  car: { label: 'Car', gu: 'કાર', icon: '🚗', max: 30, accel: 12, turn: 1.8, cam: 12, radius: 1.4 },
+  walk: { label: 'On foot', gu: 'પગપાળા', icon: '🚶', max: 3.5, accel: 20, turn: 10, cam: 6.5, radius: 0.4 },
+  bicycle: { label: 'Cycle', gu: 'સાયકલ', icon: '🚲', max: 9, accel: 4, turn: 2.4, cam: 7.5, radius: 0.7, seat: [0, 0.28, 0.2] },
+  scooter: { label: 'Scooter', gu: 'એક્ટિવા', icon: '🛵', max: 23, accel: 9, turn: 2.3, cam: 8, radius: 0.7, seat: [0, 0.14, 0.18] },
+  auto: { label: 'Auto', gu: 'રિક્ષા', icon: '🛺', max: 18, accel: 6, turn: 1.9, cam: 9, radius: 1.1, seat: [0, 0.05, -0.25] },
+  car: { label: 'Car', gu: 'કાર', icon: '🚗', max: 33, accel: 11, turn: 1.7, cam: 10, radius: 1.5 },
   boat: { label: 'Boat', gu: 'હોડી', icon: '⛵', max: 13, accel: 4, turn: 1.1, cam: 17, radius: 2, water: true },
 };
 
@@ -38,44 +38,52 @@ export function animateRig(rig, speed, time, dt) {
   }
 }
 
-function passable(mode, x, z) {
-  const c = cellAt(x, z);
-  return MODES[mode].water ? c === WATER : c !== WATER && c !== SOLID;
-}
-
-function fits(mode, x, z, heading) {
-  const r = MODES[mode].radius, fx = Math.sin(heading) * r, fz = Math.cos(heading) * r;
-  return passable(mode, x + fx, z + fz) && passable(mode, x - fx, z - fz) && passable(mode, x, z);
-}
-
 const approach = (v, target, step) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));
 
-export function drive(player, input, camYaw, dt) {
+// Returns the speed of a hit against a wall or the river bank, or 0.
+export function drive(city, player, input, camYaw, dt) {
   const spec = MODES[player.mode];
+  const passable = (x, z) => {
+    const c = city.cellAt(x, z);
+    return spec.water ? c === WATER : c !== WATER && c !== SOLID;
+  };
+  const fits = (x, z) => {
+    const fx = Math.sin(player.heading) * spec.radius, fz = Math.cos(player.heading) * spec.radius;
+    return passable(x + fx, z + fz) && passable(x - fx, z - fz) && passable(x, z);
+  };
+
   if (player.mode === 'walk') {
-    // move relative to the camera
     const mag = Math.min(1, Math.hypot(input.x, input.y));
     if (mag > 0.05) {
       const want = camYaw + Math.atan2(-input.x, input.y);
       const diff = Math.atan2(Math.sin(want - player.heading), Math.cos(want - player.heading));
       player.heading += diff * Math.min(1, spec.turn * dt);
     }
-    player.speed = approach(player.speed, mag * spec.max * (input.boost ? 2 : 1), spec.accel * dt);
+    player.speed = approach(player.speed, mag * spec.max * (input.boost ? 2.2 : 1), spec.accel * dt);
   } else {
-    const max = spec.max * (input.boost ? 1.45 : 1);
-    const target = input.y > 0 ? input.y * max : input.y < 0 ? input.y * spec.max * 0.3 : 0;
-    const rate = input.brake ? spec.accel * 4 : input.y === 0 ? spec.accel * 0.6 : Math.sign(input.y) !== Math.sign(player.speed) && player.speed ? spec.accel * 2.5 : spec.accel;
+    const max = spec.max * (input.boost ? 1.4 : 1);
+    const target = input.y > 0 ? input.y * max : input.y < 0 ? input.y * spec.max * 0.25 : 0;
+    const reversing = player.speed && Math.sign(input.y) !== Math.sign(player.speed);
+    const rate = input.brake ? spec.accel * 3 : input.y === 0 ? spec.accel * 0.5 : reversing ? spec.accel * 2.5 : spec.accel;
     player.speed = approach(player.speed, input.brake ? 0 : target, rate * dt);
     const grip = Math.min(1, Math.abs(player.speed) / 4) * Math.sign(player.speed || 1);
-    player.heading -= input.x * spec.turn * grip * dt;
-    player.lean = -input.x * Math.min(1, Math.abs(player.speed) / spec.max);
+    const highSpeed = 1 / (1 + Math.max(0, Math.abs(player.speed) - 12) * 0.035);
+    player.heading -= input.x * spec.turn * grip * highSpeed * (input.brake ? 1.35 : 1) * dt;
+    player.lean = -input.x * Math.min(1, Math.abs(player.speed) / 16);
+    player.skid = Math.abs(player.speed) > 8 && (input.brake || (Math.abs(input.x) > 0.5 && Math.abs(player.speed) > 18));
   }
 
   const dx = Math.sin(player.heading) * player.speed * dt, dz = Math.cos(player.heading) * player.speed * dt;
   const { x, z } = player.pos;
-  const stuck = !fits(player.mode, x, z, player.heading); // always let a wedged vehicle out
-  if (stuck || fits(player.mode, x + dx, z + dz, player.heading)) { player.pos.x += dx; player.pos.z += dz; }
-  else if (fits(player.mode, x + dx, z, player.heading)) { player.pos.x += dx; player.speed *= 0.96; }
-  else if (fits(player.mode, x, z + dz, player.heading)) { player.pos.z += dz; player.speed *= 0.96; }
-  else player.speed *= -0.2;
+  if (!fits(x, z) || fits(x + dx, z + dz)) { // a wedged vehicle may always drive out
+    player.pos.x += dx;
+    player.pos.z += dz;
+    return 0;
+  }
+  const speed = Math.abs(player.speed);
+  // a glancing touch slides along the wall; a square hit bounces back
+  if (fits(x + dx, z) && Math.abs(dx) > Math.abs(dz) * 1.2) { player.pos.x += dx; player.speed *= 0.9; return speed * 0.3; }
+  if (fits(x, z + dz) && Math.abs(dz) > Math.abs(dx) * 1.2) { player.pos.z += dz; player.speed *= 0.9; return speed * 0.3; }
+  player.speed *= -0.25;
+  return speed;
 }
