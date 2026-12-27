@@ -119,6 +119,14 @@ const DRAW = {
     box(g, 0.07, 0.035, 0.07, 0xfff3b0, -0.02, 0.12, 0);
     chutney(g, 0.2, 0.09, 0xf8f4ea);
   },
+  pizza(g) {
+    cyl(g, 0.3, 0.3, 0.015, 0x7a4e2d, 0, 0.008, 0);
+    cyl(g, 0.26, 0.26, 0.028, 0xd9a35a, 0, 0.03, 0);
+    put(g, new THREE.TorusGeometry(0.245, 0.028, 8, 30).rotateX(Math.PI / 2), 0xc98a3a, 0, 0.048, 0);
+    cyl(g, 0.22, 0.22, 0.006, 0xc9372c, 0, 0.047, 0);
+    scatter(11, 0.18, (x, z) => cyl(g, 0.045, 0.045, 0.01, 0xf8f1d2, x, 0.053, z));
+    scatter(9, 0.16, (x, z, i) => ball(g, 0.022, 0x2f7d32, x + 0.03, 0.062, z - 0.02).scale.set(1.4, 0.25, 0.8));
+  },
   khavsa(g) {
     cyl(g, 0.28, 0.17, 0.12, 0xf3eee2, 0, 0.07, 0);
     cyl(g, 0.26, 0.26, 0.012, 0xe3a52c, 0, 0.128, 0);
@@ -211,7 +219,7 @@ const STYLE = {
   locho: [0x1f9e9a, 0xf4be2c], khaman: [0xf4be2c, 0x2e8b57], coco: [0x5a3624, 0xf3e3c8], coffee: [0x34271f, 0xd9b77c],
   ghari: [0x8d1f2d, 0xffc629], ponk: [0x567d2e, 0xf3e3c8], alupuri: [0xc9372c, 0xf4be2c], bhajiya: [0x2763b8, 0xf4be2c],
   thali: [0x7a2e3a, 0xffc629], paratha: [0xb5613f, 0xf3e3c8],
-  khavsa: [0x1f6f8b, 0xf3e3c8], rasawala: [0xe8792b, 0xf3e3c8], dhokla: [0x2e8b57, 0xf6f1e6], frankie: [0xd94c82, 0xf4be2c],
+  pizza: [0x2f5d46, 0xf3e3c8], khavsa: [0x1f6f8b, 0xf3e3c8], rasawala: [0xe8792b, 0xf3e3c8], dhokla: [0x2e8b57, 0xf6f1e6], frankie: [0xd94c82, 0xf4be2c],
   khamni: [0x6d3fa0, 0xffc629], nankhatai: [0x2763b8, 0xf3e3c8], undhiyu: [0x4f6b23, 0xd9b77c], egg: [0x3b3b44, 0xf4be2c],
 };
 

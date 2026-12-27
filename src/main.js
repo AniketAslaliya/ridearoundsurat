@@ -11,6 +11,7 @@ import { MODES, makeRig, animateRig, drive } from './vehicles.js';
 import { createTraffic } from './traffic.js';
 import { createEffects } from './effects.js';
 import { createGame } from './game.js';
+import { announce, unlockVoice, hush } from './announce.js';
 import { ARRIVALS } from './arrival.js';
 import { startAudio, setMuted, updateAudio, horn, shout, chime, trainHorn, crashSound, sparkle } from './audio.js';
 import { createDiamonds, wallet } from './diamonds.js';
@@ -266,6 +267,7 @@ async function start() {
   if (starting) return;
   starting = true;
   startAudio();
+  unlockVoice();
   const a = ARRIVALS[state.arrival];
   const place = city.places.find((p) => p.id === a.place);
   $('fade').classList.add('on');
@@ -277,6 +279,8 @@ async function start() {
   cinematic = a.make(scene, city, camera);
   cinematic.t = 0;
   if (cinematic.sound === 'rail') trainHorn();
+  chime();
+  announce(state.arrival);
   $('fade').classList.remove('on');
 }
 
@@ -569,6 +573,7 @@ async function boot() {
   click('btn-sound', () => {
     state.muted = !state.muted;
     setMuted(state.muted);
+    if (state.muted) hush();
     $('btn-sound').textContent = state.muted ? '🔇' : '🔊';
   });
 

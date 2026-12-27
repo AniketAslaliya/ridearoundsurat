@@ -188,3 +188,5 @@ button.on { border-color: var(--haldi); background: #3a2f78; }
 #chat-log a { display: inline-block; margin: 6px 6px 0 0; padding: 5px 10px; border-radius: 10px; background: rgba(255, 255, 255, .15); color: inherit; text-decoration: none; }
 #chat-options { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 10px; }
 #chat-options button { font-size: 12px; padding: 6px 10px; }
+#announce { position: fixed; top: calc(9vh + 10px); left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); background: rgba(20, 18, 48, .82); border: 2px solid var(--haldi); border-radius: 14px; padding: 10px 14px; text-align: center; font-size: 14px; z-index: 6; pointer-events: none; animation: announce-in .5s; }
+@keyframes announce-in { from { opacity: 0; } }

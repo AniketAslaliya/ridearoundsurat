@@ -12,6 +12,8 @@ export const FAVOURITES = [
   { name: 'Meraki The Coffee House', kind: 'cafe', at: [21.14913, 72.77593] },
   { name: 'The Good Stuff', kind: 'cafe', at: [21.13791, 72.77442] },
   { name: 'Nothing Before Coffee', kind: 'cafe', at: [21.1429, 72.79361] },
+  { name: 'Truffle & Co by Cheno', kind: 'cafe', dish: 'pizza', at: [21.239, 72.824],
+    note: 'Italian and specialty coffee on Ramkatha Road, Katargam. Slow-fermented Biga pizzas.' },
   { name: 'Avadh Family Restaurant', kind: 'restaurant', at: [21.2081, 72.84589] },
   { name: 'Jassi De Parathe', kind: 'restaurant', dish: 'paratha', at: [21.14773, 72.76572] },
   { name: 'Table Talk', kind: 'restaurant', at: [21.16377, 72.79589] },

@@ -35,6 +35,10 @@ export const ITEMS = {
   nankhatai: [{ id: 'nankhatai', icon: '🍪', name: 'Box of nankhatai', price: 5, text: 'Speed boost', boost: 90 }],
   undhiyu: [{ id: 'undhiyu', icon: '🥘', name: 'Surti undhiyu', price: 7, text: 'Speed boost', boost: 130 }],
   egg: [{ id: 'egg', icon: '🍳', name: 'Egg ghotala', price: 4, text: 'Speed boost', boost: 80 }],
+  pizza: [
+    { id: 'pizza', icon: '🍕', name: 'Sourdough-style pizza', price: 7, text: 'Slow-fermented base · long boost', boost: 120 },
+    { id: 'coffee', icon: '☕', name: 'Coffee', price: 4, text: 'Speed boost', boost: 90 },
+  ],
   golf: [{ id: 'swing', icon: '⛳', name: 'Take a swing', price: 1, text: 'Stop the needle in the middle to win up to 4 diamonds', play: true }],
   trampoline: [{ id: 'jump', icon: '🤸', name: 'Big jump', price: 1, text: 'Time it in the middle to win up to 4 diamonds', play: true }],
   cafe: [
