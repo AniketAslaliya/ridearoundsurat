@@ -7,11 +7,12 @@ import './style.css';
 import { loadModels, glowUniform } from './assets.js';
 import { loadCity, WATER, SOLID, ROAD } from './city.js';
 import { createSky } from './sky.js';
+import { createAtmosphere } from './atmosphere.js';
 import { MODES, makeRig, animateRig, drive } from './vehicles.js';
 import { createTraffic } from './traffic.js';
 import { createEffects } from './effects.js';
 import { createGame } from './game.js';
-import { announce, unlockVoice, hush } from './announce.js';
+import { announce, unlockVoice, hush, speakSurti } from './announce.js';
 import { ARRIVALS } from './arrival.js';
 import { startAudio, setMuted, updateAudio, horn, shout, chime, trainHorn, crashSound, sparkle } from './audio.js';
 import { createDiamonds, wallet } from './diamonds.js';
@@ -68,13 +69,30 @@ let target = null, route = [], routeTimer = 0, nearby = null, boatDock = null, l
 let toastTimer = 0, cooldown = 0, slow = 0, thrown = null;
 let gems, shop, leaders, parked = null, boostTime = 0;
 let passport, activities, skyKites, kiteFight, cutting, challenge = null;
+let atmosphere = null, lampGlow = 0;
+
+const TIME_LABEL = {
+  morning: '🌅 Savaar · morning in Surat',
+  noon: '☀️ Bapor · noon in Surat',
+  sunset: '🌇 Saanj · sunset over the Tapi',
+  night: '🌙 Raat · Surat after dark',
+};
 
 function applyTime(name) {
   state.time = name;
-  const glow = sky.set(name);
+  sky.set(name); // blends over a few seconds; frame() follows the glow
+  atmosphere?.setTime(name);
+  $('btn-time').textContent = TIME_LABEL[name].split(' ')[0];
+  if (running) toast(TIME_LABEL[name]);
+}
+
+function followGlow(dt) {
+  const glow = sky.update(dt);
+  if (Math.abs(glow - lampGlow) < 0.002) return;
+  lampGlow = glow;
   glowUniform.value = glow;
   city?.setNight(glow * 1.1);
-  useBloom = Boolean(composer) && (name === 'night' || name === 'sunset');
+  useBloom = Boolean(composer) && glow > 0.3;
 }
 
 const arrow = new THREE.Mesh(
@@ -88,6 +106,28 @@ function toast(text) {
   $('toast').textContent = text;
   $('toast').hidden = false;
   toastTimer = 2.8;
+}
+
+// The city talking to itself, the way Surat does.
+const SURTI_LINES = [
+  'કેમ છો? Kem cho, rider!',
+  'લોચો ખાધો? Have you eaten locho yet?',
+  'ચા પીશો? Cutting chai at the next cart.',
+  'કાયપો છે! Uttarayan is coming.',
+  'હીરા બજાર — mind the diamond lanes.',
+  'સુરતી જમણવાર — nobody leaves Surat hungry.',
+  'તાપી કિનારે સાંજ — evenings belong to the river.',
+  'કાપડ માર્કેટ — sarees at factory rate!',
+  'ધીમે ધીમે — slowly slowly, the city is not running away.',
+  'ઘારી ખાધી? Ghari season is the best season.',
+];
+let surtiTimer = 38, surtiIndex = 0;
+function surtiChatter(dt) {
+  if ((surtiTimer -= dt) > 0 || toastTimer > 0) return;
+  surtiTimer = 55 + Math.random() * 40;
+  toast(SURTI_LINES[surtiIndex % SURTI_LINES.length]);
+  if (surtiIndex % 2 === 0) speakSurti(surtiIndex); // the city says it out loud, softly, now and then
+  surtiIndex++;
 }
 
 function setMode(mode) {
@@ -386,6 +426,24 @@ function flyKite() {
 }
 
 // ------------------------------------------------------------- frame
+// Keep weaker phones smooth: ease the pixel ratio down if frames drag,
+// and give it back when there is headroom. Checked twice a second.
+let qualityTimer = 0, frameCost = 16;
+const maxRatio = Math.min(devicePixelRatio, touch ? 1.25 : 1.5);
+function adaptQuality(dt) {
+  frameCost = frameCost * 0.95 + dt * 1000 * 0.05;
+  if ((qualityTimer -= dt) > 0) return;
+  qualityTimer = 0.5;
+  const ratio = renderer.getPixelRatio();
+  if (frameCost > 26 && ratio > 0.75) {
+    renderer.setPixelRatio(Math.max(0.75, ratio - 0.25));
+    resize();
+  } else if (frameCost < 13 && ratio < maxRatio) {
+    renderer.setPixelRatio(Math.min(maxRatio, ratio + 0.25));
+    resize();
+  }
+}
+
 const clock = new THREE.Timer();
 const camGoal = new THREE.Vector3();
 let time = 0, hudTimer = 0;
@@ -511,6 +569,7 @@ function ride(dt, realDt) {
   }
   updateHud(realDt);
   askCoffee(realDt);
+  surtiChatter(realDt);
 
   arrow.visible = route.length > 1;
   if (arrow.visible) {
@@ -554,6 +613,9 @@ function frame() {
     focus = c;
   }
   effects.update(dt);
+  followGlow(realDt);
+  atmosphere?.update(focus, time, dt, lampGlow);
+  adaptQuality(realDt);
   city.update(focus.x, focus.z, RANGE);
   scene.fog.far = RANGE + Math.max(0, camera.position.y - 20) * 4;
   scene.fog.near = scene.fog.far * 0.2;
@@ -572,6 +634,7 @@ async function boot() {
   await loadModels((f) => progress(`Loading models… ${Math.round(f * 100)}%`));
   progress('Laying out the streets of Surat…');
   city = await loadCity(scene, { radius: RANGE });
+  atmosphere = createAtmosphere(scene, city, { touch });
   applyTime(state.time);
   traffic = createTraffic(scene, city, { count: touch ? 16 : 30 });
   effects = createEffects(scene);
