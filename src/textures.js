@@ -157,8 +157,11 @@ function asphalt(marked) {
     g.fillStyle = '#d9d6c8';
     g.fillRect(9, 0, 4, 256);
     g.fillRect(243, 0, 4, 256);
-    g.fillStyle = '#e8c65a';
-    g.fillRect(125, 20, 6, 110);
+    if (marked === 'oneway') g.fillRect(126, 20, 4, 110); // a lane line, not a centre line
+    else {
+      g.fillStyle = '#e8c65a';
+      g.fillRect(125, 20, 6, 110);
+    }
   }
   return texture(c);
 }
@@ -221,6 +224,7 @@ export function makeTextures() {
     facades: [facade('grill'), facade('balcony'), facade('glass')],
     shops: shops(),
     road: asphalt(true),
+    oneway: asphalt('oneway'),
     lane: asphalt(false),
     paving: noise('#b3aa9a', ['#9c9383', '#c4bcad', '#8d8475'], 4000, 4),
     ground: noise('#8f8c68', ['#7b7a55', '#a39a76', '#667347', '#98865f', '#70804a'], 9000, 5),

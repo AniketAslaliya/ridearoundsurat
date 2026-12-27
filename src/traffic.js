@@ -30,7 +30,7 @@ export function createTraffic(scene, city, { count }) {
       if (!n || !n.links.length || Math.hypot(n.x - px, n.z - pz) < NEAR) continue;
       const l = n.links[(Math.random() * n.links.length) | 0];
       if (a.kind === 'bus' && l.w < 8.5) continue;
-      Object.assign(a, { from: key, to: l.to, w: l.w, t: 0, knocked: 0, dodge: 0 });
+      Object.assign(a, { from: key, to: l.to, w: l.w, oneway: l.oneway, lane: Math.random() < 0.5 ? -1 : 1, t: 0, knocked: 0, dodge: 0 });
       a.rig.rotation.set(0, Math.atan2(city.nodes.get(l.to)?.x - n.x || 0, city.nodes.get(l.to)?.z - n.z || 1), 0);
       return true;
     }
@@ -73,7 +73,9 @@ export function createTraffic(scene, city, { count }) {
       }
       const len = Math.hypot(m.x - n.x, m.z - n.z) || 1;
       const dx = (m.x - n.x) / len, dz = (m.z - n.z) / len;
-      const off = (a.walker ? a.w / 2 + 1.1 : a.w / 4) + a.dodge * a.side; // left-hand traffic
+      // left-hand traffic; a one-way road has two lanes going the same way
+      const lane = a.walker ? a.w / 2 + 1.1 : a.oneway ? (a.lane * a.w) / 4 : a.w / 4;
+      const off = lane + a.dodge * a.side;
       const x = n.x + dx * a.t + dz * off, z = n.z + dz * a.t - dx * off;
       const near = Math.hypot(px - x, pz - z);
       let blocked = false;
@@ -89,7 +91,17 @@ export function createTraffic(scene, city, { count }) {
         blocked = ahead > 0 && ahead < 8 && Math.abs((px - x) * dz - (pz - z) * dx) < 1.8;
         if (blocked && time - a.honked > 3 && Math.random() < dt) { a.honked = time; onHonk?.(a.kind); }
       }
-      if (!blocked) a.t += a.speed * dt;
+      let waiting = false; // at a red light, or behind whoever is
+      if (!a.walker) {
+        waiting = city.redLight(x, z, dx, dz) || agents.some((o) => {
+          if (o === a || o.walker || !o.rig.visible || o.knocked > 0) return false;
+          const ox = o.rig.position.x - x, oz = o.rig.position.z - z;
+          const front = ox * dx + oz * dz;
+          return front > 0.3 && front < a.r + o.r + 1.5 && Math.abs(ox * dz - oz * dx) < 1.2
+            && Math.sin(o.rig.rotation.y) * dx + Math.cos(o.rig.rotation.y) * dz > 0.7;
+        });
+      }
+      if (!blocked && !waiting) a.t += a.speed * dt;
       if (a.t >= len) {
         const ahead = m.links.filter((l) => l.to !== a.from);
         const l = ahead.length ? ahead[(Math.random() * ahead.length) | 0] : m.links[0];
@@ -97,6 +109,7 @@ export function createTraffic(scene, city, { count }) {
         a.from = a.to;
         a.to = l.to;
         a.w = l.w;
+        a.oneway = l.oneway;
         a.t -= len;
       }
       a.rig.visible = true;
@@ -105,7 +118,7 @@ export function createTraffic(scene, city, { count }) {
       const diff = Math.atan2(Math.sin(heading - a.rig.rotation.y), Math.cos(heading - a.rig.rotation.y));
       a.rig.rotation.y += diff * Math.min(1, dt * 6);
       a.rig.rotation.x = a.rig.rotation.z = 0;
-      animateRig(a.rig, blocked ? 0 : a.speed, time, dt);
+      animateRig(a.rig, blocked || waiting ? 0 : a.speed, time, dt);
     }
   }
 

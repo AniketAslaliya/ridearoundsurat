@@ -10,6 +10,7 @@ create table if not exists events (
   device text not null default ''
 );
 create index if not exists events_at on events (at);
+create index if not exists events_visitor on events (visitor, at);
 
 -- No policies on purpose: the public keys can neither read nor write this table.
 -- Only the server, using the secret key, can.
@@ -40,6 +41,17 @@ language sql stable as $$
     'details', (select coalesce(jsonb_agg(t order by t.total desc), '[]') from (
       select event, detail, count(*) as total, count(distinct visitor) as people
       from e where event <> 'ping' and detail <> '' group by event, detail order by count(*) desc limit 60) t),
+    'hourly', (select coalesce(jsonb_agg(h order by h.hour), '[]') from (
+      select extract(hour from first at time zone 'Asia/Kolkata')::int as hour, count(*) as visits from s group by 1) h),
+    'devices', (select coalesce(jsonb_agg(d), '[]') from (
+      select device, count(distinct visitor) as people from e group by device) d),
+    'returning', (select count(distinct visitor) from e where exists (
+      select 1 from events o where o.visitor = e.visitor and (o.at at time zone 'Asia/Kolkata')::date < (e.at at time zone 'Asia/Kolkata')::date)),
+    'breakdown', (select coalesce(jsonb_agg(t order by t.total desc), '[]') from (
+      select event, detail, total, people from (
+        select event, detail, count(*) as total, count(distinct visitor) as people,
+               row_number() over (partition by event order by count(*) desc) as rank
+        from e where event <> 'ping' and detail <> '' group by event, detail) r where rank <= 15) t),
     'recent', (select coalesce(jsonb_agg(r order by r.last desc), '[]') from (
       select name, device, first, last, actions from s order by last desc limit 50) r)
   )

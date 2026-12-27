@@ -197,7 +197,7 @@ export async function loadCity(scene, { radius }) {
     shop: glowing(tex.shops),
     plain: std({ side: THREE.DoubleSide }),
     roof: std({ map: tex.roof, side: THREE.DoubleSide }),
-    paving: layer(tex.paving, 2), lane: layer(tex.lane, 3), road: layer(tex.road, 4),
+    paving: layer(tex.paving, 2), lane: layer(tex.lane, 3), road: layer(tex.road, 4), oneway: layer(tex.oneway, 5),
   };
   const windowMats = [mats.f0, mats.f1, mats.f2, mats.shop];
 
@@ -291,13 +291,17 @@ export async function loadCity(scene, { radius }) {
 
   // ----- local street graph for traffic, filled as tiles arrive
   const nodes = new Map();
-  const addLink = (a, b, w, key) => {
+  const addLink = (a, b, w, key, oneway) => {
+    if (!nodes.has(b)) {
+      const [x, z] = b.split(',').map(Number);
+      nodes.set(b, { x, z, links: [] });
+    }
     let n = nodes.get(a);
     if (!n) {
       const [x, z] = a.split(',').map(Number);
       nodes.set(a, (n = { x, z, links: [] }));
     }
-    n.links.push({ to: b, w, key });
+    n.links.push({ to: b, w, key, oneway });
   };
 
   const clearings = []; // circles with no generated buildings, trees or parked vehicles
@@ -325,6 +329,101 @@ export async function loadCity(scene, { radius }) {
   const palette = ['#f3eee2', '#efe6d0', '#e9d3ae', '#f2d9c9', '#d9e4e6', '#dfe8d4', '#f6f3ec', '#e4b9a0', '#cfd6db', '#f0dfae'].map((c) => new THREE.Color(c));
   const roofCols = ['#ffffff', '#e9e2d6', '#d6d9dc', '#e8cdbd'].map((c) => new THREE.Color(c));
   const tankBlack = new THREE.Color('#1d1f22'), tankWhite = new THREE.Color('#e9ebec'), tarp = new THREE.Color('#2c78c4'), concrete = new THREE.Color('#bdb6a8'), trim = new THREE.Color('#d9d2c3');
+
+  // ----- traffic lights: every junction shares one clock, with two phases
+  const lampColours = [0xff3b30, 0xffc629, 0x34e06a];
+  const signalMats = [0, 1].map(() => lampColours.map((c) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false })));
+  const dim = lampColours.map((c) => new THREE.Color(c).multiplyScalar(0.12));
+  const lit = lampColours.map((c) => new THREE.Color(c));
+  const lampBall = new THREE.SphereGeometry(0.17, 10, 8);
+  const signalPole = new THREE.CylinderGeometry(0.09, 0.11, 4.2, 8).translate(0, 2.1, 0);
+  const signalBox = new THREE.BoxGeometry(0.5, 1.4, 0.3);
+  const signalDark = new THREE.MeshStandardMaterial({ color: 0x22242a, roughness: 0.6 });
+  // 0 red, 1 amber, 2 green
+  const lightFor = (phase, time) => {
+    const t = (time + phase * 14) % 28;
+    return t < 12 ? 2 : t < 14 ? 1 : 0;
+  };
+  let lightClock = 0;
+  function signalTick(time) {
+    lightClock = time;
+    for (const phase of [0, 1]) {
+      const now = lightFor(phase, time);
+      signalMats[phase].forEach((m, i) => m.color.copy(i === now ? lit[i] : dim[i]));
+    }
+  }
+
+  function buildSignals(detail, junctions, stops) {
+    for (const arms of junctions) {
+      for (const [x, z, dx, dz, w, oneway, phase] of arms) {
+        stops.push({ x, z, dx, dz, w, oneway, phase });
+        // on the left kerb, facing the traffic that has to stop
+        const out = w / 2 + 0.9;
+        const post = new THREE.Group();
+        post.position.set(x + dz * out, 0, z - dx * out);
+        post.rotation.y = Math.atan2(-dx, -dz);
+        post.add(new THREE.Mesh(signalPole, signalDark));
+        const head = new THREE.Mesh(signalBox, signalDark);
+        head.position.y = 4.3;
+        post.add(head);
+        signalMats[phase].forEach((material, i) => {
+          const ball = new THREE.Mesh(lampBall, material);
+          ball.position.set(0, 4.74 - i * 0.44, 0.14);
+          post.add(ball);
+        });
+        detail.add(post);
+      }
+    }
+  }
+
+  // ----- medians between the two sides of a road
+  const kerbDark = new THREE.Color('#26272b'), kerbPaint = new THREE.Color('#f2c230'), soil = new THREE.Color('#5f7f3a');
+  function buildDividers(m, list, cells, trees) {
+    for (const [width, flat] of list) {
+      const wide = width / 10, pts = pairs(flat);
+      for (let s = 1; s < pts.length; s++) {
+        const [ax, az] = pts[s - 1], [bx, bz] = pts[s];
+        const len = Math.hypot(bx - ax, bz - az);
+        const [dx, dz] = norm(bx - ax, bz - az);
+        const angle = Math.atan2(dz, dx);
+        for (let d = 0; d < len; d += 1.5) {
+          const l = Math.min(1.5, len - d), x = ax + dx * (d + l / 2), z = az + dz * (d + l / 2);
+          box(m.plain, x, 0, z, l, 0.32, wide, angle, (s * 2 + Math.round(d / 1.5)) % 2 ? kerbPaint : kerbDark);
+          if (wide > 1.4) box(m.plain, x, 0.3, z, l, 0.12, wide - 0.5, angle, soil);
+          for (let o = -wide / 2; o <= wide / 2 + 0.01; o += wide / Math.ceil(wide)) {
+            for (let k = 0; k < l; k += 0.75) cells.add(`${Math.floor(ax + dx * (d + k) - dz * o)},${Math.floor(az + dz * (d + k) + dx * o)}`);
+          }
+        }
+        if (wide > 1.4 && s % 3 === 0) trees.push([ax, az, s, 0.34]); // clipped shrubs down the middle
+      }
+    }
+  }
+
+  // ----- names on the buildings that have one
+  function nameBoards(detail, data) {
+    for (const [name, index] of (data.n || []).slice(0, 14)) {
+      const b = data.b[index];
+      if (!b || isCleared(b)) continue;
+      const pts = pairs(b[2], 10);
+      const edges = pts.map((p, i) => [p, pts[(i + 1) % pts.length]])
+        .map(([a, c]) => ({ a, c, len: Math.hypot(c[0] - a[0], c[1] - a[1]) }))
+        .sort((p, q) => q.len - p.len).slice(0, 2); // the two longest fronts
+      const top = (b[0] > 1 ? 3.4 : 3.2) + (b[0] - 1) * 3.1;
+      const material = new THREE.MeshBasicMaterial({ map: signTexture(name, '#1d2250'), side: THREE.DoubleSide });
+      for (const { a, c, len } of edges) {
+        if (len < 3) continue;
+        let nx = (c[1] - a[1]) / len, nz = -(c[0] - a[0]) / len;
+        const mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2;
+        if (inPolygon(pts, mx + nx * 0.4, mz + nz * 0.4)) { nx = -nx; nz = -nz; }
+        const board = new THREE.Mesh(signGeo, material);
+        const w = Math.min(9, len * 0.9);
+        board.scale.set(w, w * 0.22, 1);
+        board.position.set(mx + nx * 0.85, Math.max(2.8, top - 0.6), mz + nz * 0.85);
+        board.rotation.y = Math.atan2(nx, nz);
+        detail.add(board);
+      }
+    }
+  }
 
   // ------------------------------------------------------------ one tile
   const isCleared = ([, , flat]) => {
@@ -465,15 +564,16 @@ export async function loadCity(scene, { radius }) {
     const touched = new Set();
     const trees = [], palms = [], lamps = [], parked = { auto: [], scooter: [], car: [], bicycle: [] };
 
-    const roads = data.r.map(([w, name, bridge, flat]) => ({ w: w / 10, name, bridge, pts: pairs(flat) }));
+    const roads = data.r.map(([w, name, bridge, flat, oneway]) => ({ w: w / 10, name, bridge, oneway, pts: pairs(flat) }));
+    const dividers = new Set(), stops = [];
     for (const road of roads) stampRoad(road.pts, road.w);
     const standing = data.b.filter((b) => !isCleared(b));
     for (const b of standing) stampSolid(pairs(b[2], 10));
 
-    for (const { w, bridge, pts } of roads) {
-      const major = w >= 8.5;
+    for (const { w, bridge, oneway, pts } of roads) {
+      const major = w >= (oneway ? 6.5 : 8.5);
       if (w >= 6 && !bridge) ribbon(m.paving, pts, w + 3.4, 0.05, white, 0, 5);
-      ribbon(major ? m.road : m.lane, pts, w, major ? 0.09 : 0.075, white, 0, major ? 12 : 9);
+      ribbon(major ? (oneway ? m.oneway : m.road) : m.lane, pts, w, major ? (oneway ? 0.095 : 0.09) : 0.075, white, 0, major ? 12 : 9);
       for (const [x, z] of [pts[0], pts[pts.length - 1]]) { // round off joints
         for (let k = 0; k < 10; k++) {
           const a = (k / 10) * 6.283, b = ((k + 1) / 10) * 6.283;
@@ -484,8 +584,8 @@ export async function loadCity(scene, { radius }) {
         const [ax, az] = pts[s - 1], [bx, bz] = pts[s];
         const a = `${ax},${az}`, b = `${bx},${bz}`;
         if (a !== b && w >= 4) {
-          addLink(a, b, w, key);
-          addLink(b, a, w, key);
+          addLink(a, b, w, key, oneway);
+          if (!oneway) addLink(b, a, w, key, oneway);
           touched.add(a).add(b);
         }
         const len = Math.hypot(bx - ax, bz - az);
@@ -498,12 +598,16 @@ export async function loadCity(scene, { radius }) {
         }
         for (let d = 6; d < len; d += 9) {
           const x = ax + dx * d, z = az + dz * d;
-          for (const side of [-1, 1]) {
+          const step = Math.round(d / 9);
+          // a one-way road has its kerb on the left only; the right is the median
+          for (const side of oneway ? [-1] : [-1, 1]) {
             const roll = hash(x * side, z);
             const off = side * (w / 2 + 2.6);
             const tx = x - dz * off, tz = z + dx * off;
-            if (roll < 0.13 && cellAt(tx, tz) === LAND && !cleared(tx, tz)) (roll < 0.015 ? palms : trees).push([tx, tz, roll * 40, 0.65 + roll * 4]);
-            else if (w >= 8.5 && roll > 0.86 && !bridge) lamps.push([tx, tz, Math.atan2(dz * side, -dx * side), 1.2]);
+            // street lights at even spacing, arm over the road, never standing in one
+            if (major && !bridge && step % 3 === 0 && (oneway || (step / 3) % 2 === (side > 0 ? 1 : 0))) {
+              if (cellAt(tx, tz) === LAND && !cleared(tx, tz)) lamps.push([tx, tz, Math.atan2(dz * side, -dx * side), 1.2]);
+            } else if (roll < 0.13 && cellAt(tx, tz) === LAND && !cleared(tx, tz)) (roll < 0.015 ? palms : trees).push([tx, tz, roll * 40, 0.65 + roll * 4]);
             else if (w >= 5 && w < 10 && !bridge && roll > 0.5 && roll < 0.57) {
               const po = side * (w / 2 - 0.3);
               const kind = roll < 0.54 ? 'scooter' : roll < 0.555 ? 'auto' : roll < 0.566 ? 'car' : 'bicycle';
@@ -514,6 +618,7 @@ export async function loadCity(scene, { radius }) {
       }
     }
 
+    buildDividers(m, data.d || [], dividers, trees);
     const shopping = data.s.length > 3;
     for (const b of standing) addBuilding(m, b, shopping || hash(b[1], 3) < 0.3);
 
@@ -552,16 +657,18 @@ export async function loadCity(scene, { radius }) {
       }));
     }
     signs(detail, data);
+    nameBoards(detail, data);
+    buildSignals(detail, data.j || [], stops);
     scene.add(group);
-    return { group, detail, touched, obstacles, x: (i + 0.5) * TILE, z: (j + 0.5) * TILE, roads };
+    return { group, detail, touched, obstacles, dividers, stops, x: (i + 0.5) * TILE, z: (j + 0.5) * TILE, roads };
   }
 
   function dropTile(key, tile) {
     scene.remove(tile.group);
     tile.group.traverse((o) => {
       if (o.isInstancedMesh) o.dispose();
-      else if (o.isMesh && o.geometry !== signGeo && o.geometry !== postGeo) o.geometry.dispose();
-      if (o.material?.isMeshBasicMaterial) { o.material.map?.dispose(); o.material.dispose(); }
+      else if (o.isMesh && ![signGeo, postGeo, lampBall, signalPole, signalBox].includes(o.geometry)) o.geometry.dispose();
+      if (o.material?.isMeshBasicMaterial && o.material.map) { o.material.map?.dispose(); o.material.dispose(); }
     });
     for (const k of tile.touched) {
       const n = nodes.get(k);
@@ -903,6 +1010,26 @@ export async function loadCity(scene, { radius }) {
     base, places, router, major, station, cellAt, nodes, loaded, update, ready,
     runway: { a, b }, water, ripples: tex.ripples,
     areas: base.areas, names: base.names,
+    signalTick,
+    onDivider(x, z) {
+      const key = `${Math.floor(x)},${Math.floor(z)}`;
+      for (const t of loaded.values()) if (Math.abs(t.x - x) < TILE && Math.abs(t.z - z) < TILE && t.dividers.has(key)) return true;
+      return false;
+    },
+    // is there a red or amber light just ahead of someone travelling this way?
+    redLight(x, z, dx, dz) {
+      for (const t of loaded.values()) {
+        if (Math.abs(t.x - x) > TILE || Math.abs(t.z - z) > TILE) continue;
+        for (const s of t.stops) {
+          const facing = s.dx * dx + s.dz * dz;
+          if (facing < 0.8) continue;
+          const ahead = (s.x - x) * dx + (s.z - z) * dz;
+          if (ahead < 0.3 || ahead > 3.5 || Math.abs((s.x - x) * dz - (s.z - z) * dx) > s.w / 2 + 0.5) continue;
+          if (lightFor(s.phase, lightClock) !== 2) return true;
+        }
+      }
+      return false;
+    },
     setNight(amount) {
       for (const m of windowMats) m.emissiveIntensity = amount;
     },

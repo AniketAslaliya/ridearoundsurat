@@ -8,7 +8,7 @@ const DISHES = {
   dhokla: ['⬜', 'White Dhokla', 'ઢોકળા'], coco: ['🥤', 'Cold Coco', 'કોકો'], sosyo: ['🍾', 'Sosyo', 'સોસ્યો'], ghari: ['🍬', 'Ghari', 'ઘારી'],
   nankhatai: ['🍪', 'Nankhatai', 'નાનખટાઈ'], ponk: ['🌿', 'Ponk', 'પોંક'], undhiyu: ['🥘', 'Undhiyu', 'ઊંધિયું'], alupuri: ['🥙', 'Alu Puri', 'આલુ પુરી'],
   bhajiya: ['🧆', 'Tomato Bhajiya', 'ભજિયા'], khavsa: ['🍜', 'Khavsa', 'ખાવસા'], frankie: ['🌯', 'Frankie', 'ફ્રેન્કી'], egg: ['🍳', 'Egg Ghotala', 'ઘોટાલા'],
-  paratha: ['🫓', 'Paratha', 'પરોઠા'], thali: ['🍽', 'Thali', 'થાળી'], pizza: ['🍕', 'Pizza', 'પિઝા'], coffee: ['☕', 'Coffee & Chai', 'ચા-કૉફી'],
+  paratha: ['🫓', 'Paratha', 'પરોઠા'], thali: ['🍽', 'Thali', 'થાળી'], pizza: ['🍕', 'Pizza', 'પિઝા'], angoori: ['🧀', 'Cheese Angoori', 'ચીઝ અંગૂરી'], coffee: ['☕', 'Coffee & Chai', 'ચા-કૉફી'],
 };
 const TOTAL = Object.keys(DISHES).length;
 const title = (n) => (n >= TOTAL ? 'Pakko Surti · પાક્કો સુરતી' : n >= 12 ? 'Surat no Shokheen' : n >= 6 ? 'Chatakedar Rider' : n >= 1 ? 'Tasting Surat' : 'Bhukho (very hungry)');

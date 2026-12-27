@@ -119,6 +119,13 @@ const DRAW = {
     box(g, 0.07, 0.035, 0.07, 0xfff3b0, -0.02, 0.12, 0);
     chutney(g, 0.2, 0.09, 0xf8f4ea);
   },
+  angoori(g) {
+    cyl(g, 0.3, 0.2, 0.11, 0x8a5a3a, 0, 0.065, 0, { metal: 0.6, rough: 0.35 });
+    cyl(g, 0.28, 0.28, 0.012, 0xd96a1f, 0, 0.123, 0);
+    scatter(11, 0.18, (x, z) => ball(g, 0.055, 0xf7d98a, x, 0.155, z));
+    scatter(60, 0.2, (x, z) => box(g, 0.05, 0.006, 0.006, 0xfff1c4, x, 0.205, z).rotateY(z * 40));
+    scatter(14, 0.18, (x, z) => ball(g, 0.012, 0x3e8f3a, x, 0.215, z));
+  },
   pizza(g) {
     cyl(g, 0.3, 0.3, 0.015, 0x7a4e2d, 0, 0.008, 0);
     cyl(g, 0.26, 0.26, 0.028, 0xd9a35a, 0, 0.03, 0);

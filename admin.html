@@ -6,17 +6,34 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <style>
-    body { margin: 0; padding: 16px; background: #161235; color: #fff; font: 15px/1.4 system-ui, sans-serif; }
-    main { max-width: 900px; margin: auto; }
-    h1 { font-size: 22px; } h2 { font-size: 16px; margin: 26px 0 8px; color: #ffc629; }
-    input, select, button { font: inherit; padding: 8px 12px; border-radius: 10px; border: 1px solid #554c99; background: #241d55; color: inherit; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
-    .cards div { background: #241d55; border-radius: 14px; padding: 12px; }
-    .cards b { display: block; font-size: 30px; }
+    :root { --page: #12101f; --card: #1a1a19; --ink: #fff; --muted: #b9b7c9; --line: #32313a; --bar: #3987e5; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px; background: var(--page); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+    main { max-width: 1100px; margin: auto; }
+    h1 { font-size: 20px; margin: 0 0 12px; } h2 { font-size: 14px; margin: 0 0 10px; }
+    input, select, button { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+    .filters small, .none, .row small, .col small { color: var(--muted); }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+    .cards div, section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+    .cards div { color: var(--muted); } .cards b { display: block; font-size: 30px; color: var(--ink); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 10px; margin-top: 10px; }
+    .wide { grid-column: 1 / -1; }
+    .row { display: grid; grid-template-columns: minmax(80px, 34%) 1fr auto minmax(0, auto); gap: 8px; align-items: center; padding: 3px 0; }
+    .row .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .track i { display: block; height: 10px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--bar); }
+    .row b { font-variant-numeric: tabular-nums; } .row small { font-size: 12px; white-space: nowrap; }
+    .columns { display: flex; gap: 2px; align-items: flex-end; }
+    .col { flex: 1; min-width: 0; text-align: center; }
+    .area { height: 130px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--line); }
+    .area i { display: block; width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--bar); }
+    .area b { font-size: 12px; } .col small { display: block; font-size: 10px; height: 16px; white-space: nowrap; }
+    .row:hover, .col:hover { background: rgba(255, 255, 255, .06); }
     .scroll { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #332c6e; white-space: nowrap; }
-    td.bar { width: 45%; } td.bar i { display: block; height: 10px; border-radius: 5px; background: #e5226b; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 500; }
+    #upgrade { border: 1px solid #c98500; border-radius: 10px; padding: 8px 12px; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -26,17 +43,32 @@
     <form id="login"><input id="password" type="password" placeholder="Admin password" autocomplete="current-password" required> <button>Open</button></form>
     <p id="message" role="status"></p>
     <div id="board" hidden>
-      <p><select id="days"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select> <button id="refresh">Refresh</button></p>
+      <div class="filters">
+        <select id="days"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select>
+        <button id="refresh">Refresh</button><button id="export">Download CSV</button><button id="logout">Log out</button>
+        <small id="updated"></small>
+      </div>
+      <p id="upgrade" hidden>⚠️ Run supabase/schema.sql again in Supabase to see busiest hours, devices and returning players.</p>
       <div class="cards">
         <div>Playing now<b id="live">0</b></div>
         <div>Visitors<b id="visitors">0</b></div>
+        <div>Came back<b id="returning">0</b></div>
         <div>Visits<b id="sessions">0</b></div>
         <div>Avg minutes<b id="minutes">0</b></div>
       </div>
-      <h2>Visitors per day</h2><div class="scroll"><table id="daily"></table></div>
-      <h2>What people do</h2><div class="scroll"><table id="events"></table></div>
-      <h2>Most clicked and most played</h2><div class="scroll"><table id="details"></table></div>
-      <h2>Latest players</h2><div class="scroll"><table id="recent"></table></div>
+      <div class="grid">
+        <section class="wide"><h2>How far people get</h2><div id="funnel"></div></section>
+        <section><h2>Visitors per day</h2><div id="daily" class="columns"></div></section>
+        <section><h2>Visits by hour (India time)</h2><div id="hourly" class="columns"></div></section>
+        <section><h2>Favourite places</h2><div id="places"></div></section>
+        <section><h2>Most eaten</h2><div id="food"></div></section>
+        <section><h2>Games played</h2><div id="games"></div></section>
+        <section><h2>Most clicked</h2><div id="clicks"></div></section>
+        <section><h2>Where visitors came from</h2><div id="sources"></div></section>
+        <section><h2>Phone or computer</h2><div id="devices"></div></section>
+        <section class="wide"><h2>Errors players hit</h2><div id="errors"></div></section>
+        <section class="wide"><h2>Latest players</h2><div class="scroll"><table id="recent"></table></div></section>
+      </div>
     </div>
   </main>
   <script type="module" src="/src/admin.js"></script>

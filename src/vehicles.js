@@ -62,7 +62,8 @@ export function drive(city, player, input, camYaw, dt) {
   const spec = MODES[player.mode];
   const passable = (x, z) => {
     const c = city.cellAt(x, z);
-    return spec.water ? c === WATER : c !== WATER && c !== SOLID;
+    if (spec.water) return c === WATER;
+    return c !== WATER && c !== SOLID && (player.mode === 'walk' || !city.onDivider(x, z));
   };
   const fits = (x, z) => {
     const fx = Math.sin(player.heading) * spec.radius, fz = Math.cos(player.heading) * spec.radius;

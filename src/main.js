@@ -503,6 +503,7 @@ function ride(dt, realDt) {
   game.update(player, dt);
   activities.update(realDt, time);
   skyKites.update(player.pos, time);
+  city.signalTick(time);
   const got = gems.update(player, time, realDt, wallet.owned.includes('magnet'));
   if (got) {
     sparkle(got > 1);
