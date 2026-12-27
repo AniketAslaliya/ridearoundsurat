@@ -86,8 +86,11 @@ export function drive(city, player, input, camYaw, dt) {
     player.speed = approach(player.speed, input.brake ? 0 : target, rate * dt);
     const grip = Math.min(1, Math.abs(player.speed) / 4) * Math.sign(player.speed || 1);
     const highSpeed = 1 / (1 + Math.max(0, Math.abs(player.speed) - 12) * 0.035);
-    player.heading -= input.x * spec.turn * grip * highSpeed * (input.brake ? 1.35 : 1) * dt;
-    player.lean = -input.x * Math.min(1, Math.abs(player.speed) / 16);
+    // steering eases in and out instead of snapping, like a real handlebar
+    player.steer = (player.steer || 0) + (input.x - (player.steer || 0)) * Math.min(1, dt * 9);
+    player.heading -= player.steer * spec.turn * grip * highSpeed * (input.brake ? 1.35 : 1) * dt;
+    const leanGoal = -player.steer * Math.min(1, Math.abs(player.speed) / 16);
+    player.lean += (leanGoal - player.lean) * Math.min(1, dt * 7);
     player.skid = Math.abs(player.speed) > 8 && (input.brake || (Math.abs(input.x) > 0.5 && Math.abs(player.speed) > 18));
   }
 

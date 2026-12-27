@@ -49,6 +49,8 @@ export function createSky(renderer, scene) {
   // the values currently on screen, and where a blend is heading
   const live = { ...PRESETS.morning };
   let from = null, to = null, blend = 1, targetName = 'morning';
+  let rainOn = false, rainK = 0; // monsoon grey, eased in and out
+  const rainFog = new THREE.Color(0x7e8b96), rainSun = new THREE.Color(0xb9c6cf);
 
   function apply(p, name) {
     // shortest way round the compass so the sun does not spin the long way
@@ -59,12 +61,13 @@ export function createSky(renderer, scene) {
     u.mieCoefficient.value = 0.0025 * p.turbidity;
     u.mieDirectionalG.value = 0.8;
     u.sunPosition.value.copy(dir);
-    sun.color.copy(sunCol);
-    sun.intensity = p.power;
-    hemi.intensity = p.hemi;
-    scene.fog.color.copy(fogCol);
-    scene.background.copy(bgCol);
-    renderer.toneMappingExposure = p.exposure;
+    sun.color.copy(sunCol).lerp(rainSun, rainK * 0.7);
+    sun.intensity = p.power * (1 - rainK * 0.55);
+    hemi.intensity = p.hemi * (1 - rainK * 0.15);
+    scene.fog.color.copy(fogCol).lerp(rainFog, rainK * (name === 'night' ? 0.35 : 0.75));
+    scene.background.copy(bgCol).lerp(rainFog, rainK * (name === 'night' ? 0.3 : 0.7));
+    renderer.toneMappingExposure = p.exposure * (1 - rainK * 0.12);
+    u.turbidity.value = p.turbidity + rainK * 14; // clouded-over sky
     // stars fade in with the lamp glow instead of popping on at "night"
     starMat.opacity = THREE.MathUtils.clamp((p.glow - 0.55) / 0.7, 0, 1);
     stars.visible = starMat.opacity > 0.01;
@@ -106,8 +109,16 @@ export function createSky(renderer, scene) {
       blend = 0;
       return live.glow;
     },
+    setRain(on) { rainOn = on; },
     // Advance a blend; returns the lamp/window glow for this frame.
     update(dt) {
+      const rainTarget = rainOn ? 1 : 0;
+      if (Math.abs(rainK - rainTarget) > 0.001 && (!to || blend >= 1)) {
+        rainK += (rainTarget - rainK) * Math.min(1, dt * 1.4);
+        apply(live, targetName);
+        return live.glow;
+      }
+      rainK += (rainTarget - rainK) * Math.min(1, dt * 1.4);
       if (!to || blend >= 1) return live.glow;
       blend = Math.min(1, blend + dt / BLEND_SECONDS);
       const k = blend * blend * (3 - 2 * blend); // smoothstep

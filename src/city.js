@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { eatery, golfRange, trampolinePark } from './food.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { spawn, flatten, footprint } from './assets.js';
-import { makeTextures, signTexture, BANNERS, bannerTexture } from './textures.js';
+import { makeTextures, signTexture, BANNERS, bannerTexture, directionTexture } from './textures.js';
 import { PLACES, project } from './places.js';
 
 export const LAND = 0, WATER = 1, ROAD = 2, SOLID = 3;
@@ -361,6 +361,51 @@ export async function loadCity(scene, { radius }) {
     }
   }
 
+  // ----- direction boards at the big junctions, pointing at real Surat
+  const DESTINATIONS = [
+    ['વેસુ', 'Vesu', 21.1417, 72.7779], ['અડાજણ', 'Adajan', 21.1970, 72.7930],
+    ['ડુમસ', 'Dumas', 21.0795, 72.7130], ['અથવાલાઈન્સ', 'Athwa Lines', 21.1830, 72.8070],
+    ['કાપડ માર્કેટ', 'Textile Market', 21.1885, 72.8425], ['સુરત સ્ટેશન', 'Railway Station', 21.2051, 72.8411],
+    ['એરપોર્ટ', 'Airport', 21.1175, 72.7420], ['ડાયમંડ બુર્સ', 'Diamond Bourse', 21.1135, 72.7925],
+    ['પાલ', 'Pal', 21.1830, 72.7820], ['ઉધના', 'Udhana', 21.1650, 72.8400],
+  ].map(([gu, en, lat, lon]) => ({ gu, en, ...project(lat, lon) }));
+  const brtsMat = new THREE.MeshBasicMaterial({ map: signTexture('BRTS · બસ સ્ટેશન', '#a62c25'), side: THREE.DoubleSide });
+
+  function directionBoards(detail, junctions) {
+    let placed = 0;
+    for (const arms of junctions) {
+      for (const [x, z, dx, dz, w] of arms) {
+        if (placed >= 2 || w < 8.5 || hash(x * 0.13 + 4, z * 0.13) > 0.4) continue;
+        const bx = x - dx * 17 + dz * (w / 2 + 1.6), bz = z - dz * 17 - dx * (w / 2 + 1.6);
+        if (cellAt(bx, bz) !== LAND || cleared(bx, bz, 3)) continue;
+        const options = DESTINATIONS.map((d) => {
+          const vx = d.x - bx, vz = d.z - bz, dist = Math.hypot(vx, vz);
+          const angle = Math.atan2(dx * vz - dz * vx, dx * vx + dz * vz);
+          return { ...d, dist, angle };
+        }).filter((d) => d.dist > 700 && Math.abs(d.angle) < 1.9);
+        const pick = (test) => options.filter(test).sort((a, b) => Math.abs(a.angle) - Math.abs(b.angle))[0];
+        const rows = [pick((d) => Math.abs(d.angle) < 0.6), pick((d) => d.angle < -0.6), pick((d) => d.angle > 0.6)]
+          .filter(Boolean).filter((d, i, a) => a.indexOf(d) === i);
+        if (rows.length < 2) continue;
+        const board = new THREE.Mesh(signGeo, new THREE.MeshBasicMaterial({
+          map: directionTexture(rows.map((d) => [d.gu, d.en, Math.abs(d.angle) < 0.6 ? '↑' : d.angle < 0 ? '←' : '→', (d.dist / 1000).toFixed(1)])),
+          side: THREE.DoubleSide,
+        }));
+        const bw = 6.2;
+        board.scale.set(bw, bw * (112 * rows.length + 24) / 640, 1);
+        board.position.set(bx, 2.2 + board.scale.y / 2, bz);
+        board.rotation.y = Math.atan2(-dx, -dz);
+        detail.add(board);
+        for (const end of [-1.9, 1.9]) {
+          const pole = new THREE.Mesh(signalPole, signalDark);
+          pole.position.set(bx + dz * end, 0, bz - dx * end);
+          detail.add(pole);
+        }
+        placed++;
+      }
+    }
+  }
+
   function buildSignals(detail, junctions, stops) {
     for (const arms of junctions) {
       for (const [x, z, dx, dz, w, oneway, phase] of arms) {
@@ -599,7 +644,7 @@ export async function loadCity(scene, { radius }) {
 
     const roads = data.r.map(([w, name, bridge, flat, oneway]) => ({ w: w / 10, name, bridge, oneway, pts: pairs(flat) }));
     const dividers = new Set(), stops = [], banners = [];
-    let carts = 0;
+    let carts = 0, shelters = 0;
     for (const road of roads) stampRoad(road.pts, road.w);
     const standing = data.b.filter((b) => !isCleared(b));
     for (const b of standing) stampSolid(pairs(b[2], 10));
@@ -608,6 +653,13 @@ export async function loadCity(scene, { radius }) {
       const major = w >= (oneway ? 6.5 : 8.5);
       if (w >= 6 && !bridge) ribbon(m.paving, pts, w + 3.4, 0.05, white, 0, 5);
       ribbon(major ? (oneway ? m.oneway : m.road) : m.lane, pts, w, major ? (oneway ? 0.095 : 0.09) : 0.075, white, 0, major ? 12 : 9);
+      // the BRTS corridor: a red bus lane down the side of the big roads
+      if (w >= 9 && !bridge) {
+        const shift = -(w / 2 - 1.8);
+        ribbon(m.road, pts, 2.9, 0.1, new THREE.Color('#9c4a3f'), shift, 12);
+        ribbon(m.road, pts, 0.28, 0.104, white, shift + 1.7, 12);
+        ribbon(m.road, pts, 0.28, 0.104, white, shift - 1.7, 12);
+      }
       for (const [x, z] of [pts[0], pts[pts.length - 1]]) { // round off joints
         for (let k = 0; k < 10; k++) {
           const a = (k / 10) * 6.283, b = ((k + 1) / 10) * 6.283;
@@ -670,6 +722,29 @@ export async function loadCity(scene, { radius }) {
               board.position.set(cxp - dz * side * 0.9, 2.85, czp + dx * side * 0.9);
               board.rotation.y = facing;
               detail.add(board);
+            }
+          }
+          // a BRTS station shelter on the footpath of the big roads
+          if (shelters < 1 && w >= 9.5 && !bridge && hash(x + 31.7, z - 57.3) < 0.012) {
+            const side = hash(z - 9, x) < 0.5 ? -1 : 1;
+            const off = side * (w / 2 + 2.6);
+            const sx = x - dz * off, sz = z + dx * off;
+            if (cellAt(sx, sz) === LAND && !cleared(sx, sz, 5)) {
+              shelters++;
+              const ang = Math.atan2(dz, dx);
+              const red = new THREE.Color('#a62c25'), steel = new THREE.Color('#3a3f46');
+              box(m.plain, sx, 0.05, sz, 11, 0.22, 3.2, ang, concrete); // platform
+              box(m.plain, sx, 3.1, sz, 11.4, 0.22, 3.8, ang, red); // roof
+              box(m.plain, sx + dz * side * 1.5, 0.3, sz - dx * side * 1.5, 10.6, 1.5, 0.14, ang, steel); // back screen
+              for (const end of [-5, -1.7, 1.7, 5]) {
+                box(m.plain, sx + dx * end - dz * side * 1.4, 0.2, sz + dz * end + dx * side * 1.4, 0.18, 3, 0.18, ang, steel);
+              }
+              box(m.plain, sx, 0.55, sz + 0, 8.5, 0.12, 0.7, ang, steel); // bench
+              const sign = new THREE.Mesh(signGeo, brtsMat);
+              sign.scale.set(4.6, 1.0, 1);
+              sign.position.set(sx - dz * side * 1.95, 2.55, sz + dx * side * 1.95);
+              sign.rotation.y = Math.atan2(-dz * side, dx * side);
+              detail.add(sign);
             }
           }
           // a one-way road has its kerb on the left only; the right is the median
@@ -743,6 +818,7 @@ export async function loadCity(scene, { radius }) {
     signs(detail, data);
     nameBoards(detail, data);
     buildSignals(detail, data.j || [], stops);
+    directionBoards(detail, data.j || []);
     // cones of lamplight, visible only after dark (see setNight)
     if (lamps.length) instances(detail, lampGlowGeo, lampGlowMat, lamps, false);
     for (const [x, z, rot, width, mat] of banners) {
@@ -768,7 +844,7 @@ export async function loadCity(scene, { radius }) {
       if (o.isInstancedMesh) o.dispose();
       else if (o.isMesh && ![signGeo, postGeo, lampBall, signalPole, signalBox, lampGlowGeo].includes(o.geometry)) o.geometry.dispose();
       // banner materials are shared by every tile; signboards are per-tile
-      if (o.material?.isMeshBasicMaterial && o.material.map && !bannerMats.includes(o.material)) { o.material.map?.dispose(); o.material.dispose(); }
+      if (o.material?.isMeshBasicMaterial && o.material.map && !bannerMats.includes(o.material) && o.material !== brtsMat) { o.material.map?.dispose(); o.material.dispose(); }
     });
     for (const k of tile.touched) {
       const n = nodes.get(k);
@@ -1137,6 +1213,15 @@ export async function loadCity(scene, { radius }) {
       const k = Math.min(1, amount);
       water.material.color.setRGB(0.36 - k * 0.2, 0.45 - k * 0.22, 0.41 - k * 0.12);
       water.material.emissive.setRGB(k * 0.05, k * 0.045, k * 0.02);
+    },
+    // monsoon: wet asphalt shines and darkens under the rain
+    setWet(on) {
+      for (const m of [mats.road, mats.lane, mats.oneway, mats.paving]) {
+        m.roughness = on ? 0.32 : 0.92;
+        m.metalness = on ? 0.12 : 0;
+        m.envMapIntensity = on ? 1.7 : 1;
+        m.color.set(on ? 0x8f9aa6 : 0xffffff);
+      }
     },
     obstaclesNear(x, z) {
       const out = [];

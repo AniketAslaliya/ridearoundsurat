@@ -291,6 +291,39 @@ export function bannerTexture([title, sub, background]) {
   return t;
 }
 
+// A green highway direction board: Gujarati first, English under it,
+// arrow and kilometres on the right, the way Surat's junctions signpost.
+export function directionTexture(rows) {
+  const [c, g] = canvas(640, 112 * rows.length + 24);
+  g.fillStyle = '#0b5d3b';
+  g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = '#fff';
+  g.lineWidth = 6;
+  g.strokeRect(8, 8, c.width - 16, c.height - 16);
+  g.textBaseline = 'middle';
+  rows.forEach(([gu, en, arrow, km], i) => {
+    const y = 24 + i * 112;
+    if (i) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(24, y - 8, c.width - 48, 2); }
+    g.fillStyle = '#fff';
+    g.textAlign = 'left';
+    g.font = '800 44px "Nirmala UI", system-ui, sans-serif';
+    g.fillText(gu, 28, y + 30, 380);
+    g.font = '700 30px system-ui, sans-serif';
+    g.fillStyle = 'rgba(255,255,255,.9)';
+    g.fillText(en.toUpperCase(), 28, y + 76, 380);
+    g.textAlign = 'right';
+    g.fillStyle = '#ffd34d';
+    g.font = '800 54px system-ui, sans-serif';
+    g.fillText(arrow, c.width - 118, y + 44);
+    g.fillStyle = '#fff';
+    g.font = '800 38px system-ui, sans-serif';
+    g.fillText(km, c.width - 26, y + 44);
+  });
+  const t = texture(c);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
 // A painted signboard with a real name on it.
 export function signTexture(text, background) {
   const [c, g] = canvas(512, 112);

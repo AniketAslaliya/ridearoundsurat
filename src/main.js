@@ -8,6 +8,7 @@ import { loadModels, glowUniform } from './assets.js';
 import { loadCity, WATER, SOLID, ROAD } from './city.js';
 import { createSky } from './sky.js';
 import { createAtmosphere } from './atmosphere.js';
+import { createMonsoon } from './monsoon.js';
 import { MODES, makeRig, animateRig, drive } from './vehicles.js';
 import { createTraffic } from './traffic.js';
 import { createEffects } from './effects.js';
@@ -69,7 +70,7 @@ let target = null, route = [], routeTimer = 0, nearby = null, boatDock = null, l
 let toastTimer = 0, cooldown = 0, slow = 0, thrown = null;
 let gems, shop, leaders, parked = null, boostTime = 0;
 let passport, activities, skyKites, kiteFight, cutting, challenge = null;
-let atmosphere = null, lampGlow = 0;
+let atmosphere = null, lampGlow = 0, monsoon = null;
 
 const TIME_LABEL = {
   morning: '🌅 Savaar · morning in Surat',
@@ -84,6 +85,16 @@ function applyTime(name) {
   atmosphere?.setTime(name);
   $('btn-time').textContent = TIME_LABEL[name].split(' ')[0];
   if (running) toast(TIME_LABEL[name]);
+}
+
+function toggleRain() {
+  if (!monsoon) return;
+  const on = !monsoon.on;
+  monsoon.set(on);
+  sky.setRain(on);
+  city?.setWet(on);
+  $('btn-rain').textContent = on ? '⛈️' : '🌧️';
+  if (running) toast(on ? '🌧️ Chomasu! Monsoon over Surat — dheeme chalavjo' : '☀️ Varsad bandh — rain over, roads still shining');
 }
 
 function followGlow(dt) {
@@ -390,6 +401,7 @@ const keyActions = {
   KeyJ: () => !cinematic && openPlay(),
   KeyR: () => !cinematic && recover(),
   KeyT: () => applyTime(TIMES[(TIMES.indexOf(state.time) + 1) % TIMES.length]),
+  KeyG: () => toggleRain(),
   Escape: () => {
     if (!$('cutter').hidden) return cutting.close();
     kiteFight.leave();
@@ -446,6 +458,7 @@ function adaptQuality(dt) {
 
 const clock = new THREE.Timer();
 const camGoal = new THREE.Vector3();
+const camLook = new THREE.Vector3();
 let time = 0, hudTimer = 0;
 
 function followCamera(dt, drivingInput) {
@@ -471,7 +484,10 @@ function followCamera(dt, drivingInput) {
     }
   }
   camera.position.lerp(camGoal, 1 - Math.exp(-8 * dt));
-  camera.lookAt(focus.x, 1.7, focus.z);
+  // the gaze glides a touch behind the rider, so turns feel like turning
+  camLook.x += (focus.x - camLook.x) * Math.min(1, dt * 10);
+  camLook.z += (focus.z - camLook.z) * Math.min(1, dt * 10);
+  camera.lookAt(camLook.x, 1.7, camLook.z);
   const fov = (camera.aspect < 0.8 ? 74 : 62) + Math.min(16, Math.max(0, Math.abs(player.speed) - 12) * 0.7);
   if (Math.abs(camera.fov - fov) > 0.1) {
     camera.fov += (fov - camera.fov) * Math.min(1, dt * 4);
@@ -615,6 +631,7 @@ function frame() {
   effects.update(dt);
   followGlow(realDt);
   atmosphere?.update(focus, time, dt, lampGlow);
+  monsoon?.update(focus, realDt);
   adaptQuality(realDt);
   city.update(focus.x, focus.z, RANGE);
   scene.fog.far = RANGE + Math.max(0, camera.position.y - 20) * 4;
@@ -635,6 +652,7 @@ async function boot() {
   progress('Laying out the streets of Surat…');
   city = await loadCity(scene, { radius: RANGE });
   atmosphere = createAtmosphere(scene, city, { touch });
+  monsoon = createMonsoon(scene, { touch });
   applyTime(state.time);
   traffic = createTraffic(scene, city, { count: touch ? 16 : 30 });
   effects = createEffects(scene);
@@ -684,6 +702,7 @@ async function boot() {
   click('card-close', () => ($('card').hidden = true));
   click('btn-places', keyActions.KeyM);
   click('btn-time', keyActions.KeyT);
+  click('btn-rain', toggleRain);
   click('btn-share', shareRide);
   click('btn-horn', () => horn(player.mode));
   click('mission-skip', skipMission);
@@ -730,7 +749,7 @@ async function boot() {
   renderer.setAnimationLoop(frame);
 
   if (import.meta.env.DEV) {
-    window.surat = { city, player, activities, kiteFight, shop, wallet, gems, state, game, scene, camera, start, endArrival, actions, renderer, traffic, get cinematic() { return cinematic; } };
+    window.surat = { city, player, toggleRain, get monsoon() { return monsoon; }, activities, kiteFight, shop, wallet, gems, state, game, scene, camera, start, endArrival, actions, renderer, traffic, get cinematic() { return cinematic; } };
   }
 }
 

@@ -126,3 +126,22 @@ around the rider:
 - Portrait camera pulls back so more street is visible.
 - Verified by headless screenshots at 390x844 (noon, sunset, night)
   and 1280x720 night; build passes.
+
+## Pass 3 — direction boards, BRTS, monsoon (27 Dec, overnight)
+- Green direction boards at big junctions (max 2 per tile): Gujarati +
+  English for Vesu, Adajan, Dumas, Athwa Lines, Textile Market, Station,
+  Airport, Diamond Bourse, Pal, Udhana — arrow (straight/left/right by
+  real bearing) and kilometres, on twin poles at the left kerb.
+- BRTS corridor on wide roads: muted-red bus lane with white edge lines,
+  plus station shelters (platform, red roof, back screen, bench, posts,
+  "BRTS · બસ સ્ટેશન" sign) on footpaths.
+- Monsoon mode (🌧️ button / G key): rain streaks wrapping the rider
+  (950 points on touch, 1700 desktop), grey clouded sky and fog eased in
+  via the sky blend, wet roads darken and shine (roughness/env change),
+  Surti toast on toggle. Toggling off eases back.
+- Feel: steering and lean ease in/out instead of snapping; camera gaze
+  glides slightly behind the rider through turns.
+- Verified: build passes; headless screenshots mobile 390x844
+  (noon/sunset/night/rain/rain-night/board+BRTS) and desktop
+  (noon/rain). Rain streaks strengthened after first screenshot pass;
+  BRTS red muted and boards enlarged after junction screenshot.
