@@ -148,27 +148,37 @@ button.on { border-color: var(--haldi); background: #3a2f78; }
 .name-row input { flex: 1; min-width: 0; font: inherit; color: inherit; background: rgba(255, 255, 255, .1); border: 2px solid rgba(255, 255, 255, .15); border-radius: 12px; padding: 8px 12px; user-select: text; }
 
 @media (pointer: coarse) {
-  #moves { left: auto; right: 90px; bottom: 134px; flex-direction: column; }
-  #pad { display: grid; place-items: center; position: fixed; left: 18px; bottom: 30px; width: 128px; height: 128px; border-radius: 50%; background: rgba(20, 18, 48, .55); touch-action: none; }
-  #knob { width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, .85); }
-  #btn-horn { display: block; position: fixed; right: 20px; bottom: 134px; font-size: 24px; border-radius: 50%; }
-  #switch { bottom: 196px; left: auto; right: 10px; transform: none; flex-direction: column; gap: 4px; }
-  #switch button { font-size: 18px; padding: 5px 9px; }
-  #prompt { bottom: 170px; left: 14px; transform: none; }
-  #speedo { width: 72px; height: 72px; right: 14px; bottom: 40px; }
-  #speedo b { font-size: 24px; }
+  #moves { left: auto; right: 84px; bottom: calc(122px + env(safe-area-inset-bottom)); flex-direction: column; gap: 4px; }
+  #moves button { font-size: 13px; padding: 7px 8px; }
+  #pad { display: grid; place-items: center; position: fixed; left: 14px; bottom: calc(22px + env(safe-area-inset-bottom)); width: 116px; height: 116px; border-radius: 50%; background: rgba(20, 18, 48, .5); touch-action: none; }
+  #knob { width: 48px; height: 48px; border-radius: 50%; background: rgba(255, 255, 255, .85); }
+  #btn-horn { display: block; position: fixed; right: 16px; bottom: calc(122px + env(safe-area-inset-bottom)); font-size: 21px; padding: 9px 11px; border-radius: 50%; }
+  #switch { bottom: calc(176px + env(safe-area-inset-bottom)); left: auto; right: 8px; transform: none; flex-direction: column; gap: 3px; }
+  #switch button { font-size: 16px; padding: 4px 7px; }
+  #prompt { bottom: calc(152px + env(safe-area-inset-bottom)); left: 10px; transform: none; font-size: 13px; padding: 7px 12px; max-width: 56vw; white-space: normal; text-align: left; }
+  #speedo { width: 64px; height: 64px; right: 12px; bottom: calc(30px + env(safe-area-inset-bottom)); border-width: 2px; }
+  #speedo b { font-size: 21px; }
+  #speedo small { font-size: 9px; }
   #help, #online-hud { display: none !important; }
 }
 @media (max-width: 700px) {
-  #location { max-width: calc(100vw - 24px); top: 8px; }
+  /* portrait phones: one compact top stack, nothing off-screen */
+  #location { top: calc(8px + env(safe-area-inset-top)); left: 8px; max-width: calc(100vw - 116px); padding: 5px 10px; }
   #location b { font-size: 14px; }
-  #tools { top: 70px; right: auto; left: 12px; }
-  #tools button { padding: 4px 6px; }
-  #tools { gap: 3px; }
-  #stats { top: 114px; padding: 5px 12px; }
-  #mission { top: 154px; max-width: 62vw; }
-  #minimap { width: 108px; height: 108px; top: 114px; }
-  #card { top: 234px; max-height: 28vh; overflow: auto; font-size: 13px; width: calc(100vw - 80px); touch-action: pan-y; }
+  #location span { font-size: 12px; }
+  #minimap { width: 88px; height: 88px; top: calc(8px + env(safe-area-inset-top)); right: 8px; }
+  #stats { top: calc(62px + env(safe-area-inset-top)); left: 8px; padding: 4px 10px; gap: 10px; font-size: 13px; }
+  #tools { top: calc(100px + env(safe-area-inset-top)); left: 8px; right: 8px; gap: 4px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  #tools::-webkit-scrollbar { display: none; }
+  #tools button { padding: 5px 8px; font-size: 15px; flex: 0 0 auto; }
+  #mission { top: calc(142px + env(safe-area-inset-top)); left: 8px; max-width: 60vw; padding: 6px 36px 6px 10px; font-size: 13px; }
+  #mission b { font-size: 13px; }
+  /* place card becomes a bottom sheet above the controls, never a wall */
+  #card { top: auto; left: 8px; right: 8px; bottom: calc(168px + env(safe-area-inset-bottom)); width: auto; max-height: 20vh; overflow: auto; font-size: 13px; padding: 10px 14px; touch-action: pan-y; }
+  #card h3 { font-size: 16px; }
+  #toast { top: auto; bottom: calc(300px + env(safe-area-inset-bottom)); font-size: 13px; }
+  #credit { display: none; }
+  #announce { top: calc(196px + env(safe-area-inset-top)); font-size: 13px; }
   #quiz { bottom: 0; width: 100%; border-radius: 24px 24px 0 0; padding: 16px 12px; max-height: 80vh; }
   .choice { flex-basis: 92px; padding: 9px 6px; }
   .choice i { font-size: 27px; }

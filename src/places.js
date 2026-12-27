@@ -40,6 +40,12 @@ const CITY = [
     info: 'The Tapi is the city’s spine. Take a boat out and see the bridges from below.' },
   { id: 'suvali', name: 'Suvali Beach', gu: 'સુવાલી બીચ', at: [21.1621, 72.6411], beach: true,
     info: 'A quiet, wide stretch of Arabian Sea coast beyond Hazira.' },
+  { id: 'sarthana', name: 'Sarthana Nature Park', gu: 'સરથાણા નેચર પાર્ક', at: [21.2350, 72.8850], model: 'neem',
+    info: 'Surat’s zoo and nature park on the Kamrej road — lions, tigers and a lot of shade.' },
+  { id: 'aquarium', name: 'Bose Aquarium, Pal', gu: 'માછલીઘર, પાલ', at: [21.1830, 72.7820], model: 'science_centre',
+    info: 'The Jagdishchandra Bose Aquarium at Pal, where half of Surat learnt what a shark looks like.' },
+  { id: 'vr', name: 'VR Surat, Dumas Road', gu: 'વીઆર સુરત', at: [21.1430, 72.7630], model: 'office',
+    info: 'The big mall on Dumas Road — Vesu and Piplod’s weekend living room.' },
   // ---- where Surat eats
   { id: 'locho', name: 'Gopal Locho', gu: 'ગોપાલ લોચો', at: [21.2047, 72.8380], dish: 'locho',
     info: 'Soft steamed gram-flour locho with oil, sev and green chutney. Surat’s breakfast.' },

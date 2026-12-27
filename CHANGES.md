@@ -113,3 +113,16 @@ around the rider:
 - More recorded-feeling voice: short pre-rendered Gujarati clips for the
   greeting if TTS quality on target phones disappoints.
 - Photo mode / postcard export with the share card.
+
+## Pass 2 — mobile + daylight fix (27 Dec, late night)
+- First load never opens pitch black: after dark in Surat the game opens
+  at golden-hour sunset; night is one tap away.
+- Night preset is a lit city, not a void: stronger moonlight/hemisphere,
+  brighter fog/background, higher exposure and environment light.
+- Mobile portrait HUD decluttered: compact top stack, scrollable tools
+  row that fits width, smaller minimap, mission card capped, place card
+  is a bottom sheet above controls, safe-area padding, smaller
+  joystick/speedo/vehicle column, announce banner below the tools.
+- Portrait camera pulls back so more street is visible.
+- Verified by headless screenshots at 390x844 (noon, sunset, night)
+  and 1280x720 night; build passes.

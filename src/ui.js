@@ -3,7 +3,17 @@
 export const $ = (id) => document.getElementById(id);
 export const TIMES = ['morning', 'noon', 'sunset', 'night'];
 
-export const state = { surti: 'new', vibe: 'history', arrival: 'train', time: 'morning', mode: 'scooter', name: '', muted: false, visited: new Set() };
+// First visit opens near Surat's real time — but never pitch black.
+// After dark we open at golden-hour sunset (the city at its prettiest);
+// night is one tap away on the T key / time button.
+export function suratTimeNow() {
+  try {
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }).format(new Date()));
+    return hour >= 5 && hour < 10 ? 'morning' : hour >= 10 && hour < 16 ? 'noon' : 'sunset';
+  } catch { return 'morning'; }
+}
+
+export const state = { surti: 'new', vibe: 'history', arrival: 'train', time: suratTimeNow(), mode: 'scooter', name: '', muted: false, visited: new Set() };
 try { state.visited = new Set(JSON.parse(localStorage.getItem('surat-stamps') || '[]')); } catch { /* private window */ }
 
 export function markVisited(place) {
@@ -98,6 +108,11 @@ export function createMinimap(city) {
     g.lineTo(-7, 8);
     g.fill();
     g.restore();
+    // north is up on this map, like the real one
+    g.fillStyle = 'rgba(255,255,255,.85)';
+    g.font = '700 13px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.fillText('N ↑', size / 2, 16);
   };
 }
 
