@@ -9,7 +9,7 @@ import { loadCity, WATER, SOLID, ROAD } from './city.js';
 import { createSky } from './sky.js';
 import { createAtmosphere } from './atmosphere.js';
 import { createMonsoon } from './monsoon.js';
-import { MODES, makeRig, animateRig, drive } from './vehicles.js';
+import { MODES, makeRig, animateRig, drive, setLights } from './vehicles.js';
 import { createTraffic } from './traffic.js';
 import { createEffects } from './effects.js';
 import { createGame } from './game.js';
@@ -67,7 +67,7 @@ let city, traffic, effects, game, input, drawMinimap, askCoffee;
 let cinematic = null, running = false, starting = false;
 const player = { mode: 'walk', pos: new THREE.Vector3(), heading: 0, speed: 0, lean: 0, skid: false, rig: null };
 let target = null, route = [], routeTimer = 0, nearby = null, boatDock = null, lastMode = 'scooter';
-let toastTimer = 0, cooldown = 0, slow = 0, thrown = null;
+let toastTimer = 0, cooldown = 0, slow = 0, thrown = null, nearMissCool = 0, exhaustTimer = 0;
 let gems, shop, leaders, parked = null, boostTime = 0;
 let passport, activities, skyKites, kiteFight, cutting, challenge = null;
 let atmosphere = null, lampGlow = 0, monsoon = null;
@@ -359,6 +359,10 @@ function collide() {
   const radius = MODES[player.mode].radius;
   const x = player.pos.x + dx * radius, z = player.pos.z + dz * radius;
   const car = traffic.hitTest(x, z, radius * 0.6);
+  if (!car && speed > 11 && nearMissCool <= 0 && traffic.hitTest(player.pos.x, player.pos.z, radius + 1.1)) {
+    nearMissCool = 4; game.bonus(25); sparkle(false);
+    toast('😱 Near miss! +25 — sambhal ke, bhai!');
+  }
   if (car) {
     traffic.knock(car, dx, dz, speed);
     player.speed *= car.kind === 'bus' || car.kind === 'car' ? -0.2 : 0.35;
@@ -540,9 +544,12 @@ function followCamera(dt, drivingInput) {
     }
   }
   camera.position.lerp(camGoal, 1 - Math.exp(-8 * dt));
-  // the gaze glides a touch behind the rider, so turns feel like turning
-  camLook.x += (focus.x - camLook.x) * Math.min(1, dt * 10);
-  camLook.z += (focus.z - camLook.z) * Math.min(1, dt * 10);
+  // gaze leads into the turn and ahead at speed, so corners read early
+  const lead = Math.min(6, Math.abs(player.speed) * 0.22);
+  const lx = focus.x + Math.sin(player.heading) * lead - Math.cos(player.heading) * (player.lean || 0) * 2.2;
+  const lz = focus.z + Math.cos(player.heading) * lead + Math.sin(player.heading) * (player.lean || 0) * 2.2;
+  camLook.x += (lx - camLook.x) * Math.min(1, dt * 10);
+  camLook.z += (lz - camLook.z) * Math.min(1, dt * 10);
   camera.lookAt(camLook.x, 1.7, camLook.z);
   const fov = (camera.aspect < 0.8 ? 74 : 62) + Math.min(16, Math.max(0, Math.abs(player.speed) - 12) * 0.7);
   if (Math.abs(camera.fov - fov) > 0.1) {
@@ -572,7 +579,7 @@ function updateHud(dt) {
     route.push({ x: target.pos.x, z: target.pos.z });
   }
   if ((hudTimer -= dt) > 0) return;
-  hudTimer = 0.1;
+  hudTimer = 0.25;
   // real street name under the wheels, else the neighbourhood
   let road = '', rd = 18;
   for (const tile of city.loaded.values()) {
@@ -597,12 +604,14 @@ function updateHud(dt) {
   $('where').textContent = atPlace ? closest.name : road || (city.cellAt(player.pos.x, player.pos.z) === WATER ? 'On the Tapi' : area);
   $('where-gu').textContent = atPlace ? closest.gu : area === 'Surat' ? 'સુરત' : area;
   $('speed').textContent = Math.round(Math.abs(player.speed) * 3.6);
+  $('speedo').style.setProperty('--sp', Math.min(1, Math.abs(player.speed) / 33).toFixed(3));
+  document.body.classList.toggle('riding-fast', Math.abs(player.speed) > 14);
   drawMinimap(player, route, target, gems.near);
 }
 
 function ride(dt, realDt) {
   const i = thrown || activities.frozen ? { x: 0, y: 0, boost: false, brake: true } : input.read();
-  cooldown -= realDt;
+  cooldown -= realDt; nearMissCool -= realDt;
   const before = Math.sign(player.speed || 1);
   boostTime = Math.max(0, boostTime - realDt);
   player.power = (boostTime > 0 ? 1.3 : 1) * (wallet.owned.includes('engine') ? 1.15 : 1);
@@ -624,6 +633,10 @@ function ride(dt, realDt) {
     else { d.position.y = 0.3; thrown.v.multiplyScalar(0.8); d.rotation.set(-1.55, d.rotation.y, 0); }
     if (thrown.time <= 0) { setMode(player.mode); toast('Back on the road. Chalo!'); }
   }
+  if ((player.mode === 'scooter' || player.mode === 'auto') && Math.abs(player.speed) > 3 && (exhaustTimer -= realDt) <= 0) {
+    exhaustTimer = 0.16; effects.exhaust(player.pos.x - Math.sin(player.heading) * 0.9, 0.35, player.pos.z - Math.cos(player.heading) * 0.9, false);
+  }
+  setLights(player.rig, lampGlow);
   if (game.damage > 55 && Math.random() < dt * 14) effects.exhaust(player.pos.x, 0.9, player.pos.z, true);
   if (player.skid && Math.random() < dt * 30) effects.exhaust(player.pos.x - Math.sin(player.heading), 0.2, player.pos.z - Math.cos(player.heading), false);
 

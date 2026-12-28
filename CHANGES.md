@@ -225,3 +225,8 @@ around the rider:
 Locality line (અડાજણ પશ્ચિમ · Adajan West), big સુરત Gujarati title over SURAT,
 GJ 05 number plate on intro + HUD mini-plate + actual plate mesh on auto/scooter/car,
 quieter glass HUD, pill enter button.
+
+## Pass 8+9 (28 Dec)
+- WebView guard: postMessage/Java-object errors swallowed; in-app browsers get open-in-browser hint.
+- HUD declutter: chrome fades at speed, speedo arc, quieter panels; camera gaze leads into turns/ahead at speed.
+- Headlight cone + tail glow after dark, scooter/auto exhaust puffs, near-miss +25 bonus, HUD road scan throttled.

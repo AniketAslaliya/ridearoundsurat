@@ -49,6 +49,7 @@ export function createGame(city, { onTarget, onToast, onChime }) {
       wait = 0;
       begin(player);
     },
+    bonus(points) { add(points); },
     hit(speed) {
       game.crashes++;
       game.topHit = Math.max(game.topHit, Math.round(speed * 3.6));

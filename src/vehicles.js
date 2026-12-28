@@ -36,6 +36,20 @@ function addPlate(rig, mode) {
   rig.add(plate);
 }
 
+// headlight cone + tail glow, lit after dark (opacity driven by lamp glow)
+export function setLights(rig, glow) {
+  rig?.traverse((o) => { if (o.name === 'headlight' || o.name === 'taillight') o.material.opacity = (o.name === 'headlight' ? 0.16 : 0.85) * glow; });
+}
+function addLights(rig, mode) {
+  if (!['auto','scooter','car','bicycle'].includes(mode)) return;
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(mode==='car'?1.5:0.9, 7, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  cone.name='headlight'; cone.rotation.x = -Math.PI/2 - 0.06; cone.position.set(0, 0.55, mode==='car'?5.2:4.2); rig.add(cone);
+  const tail = new THREE.Mesh(new THREE.PlaneGeometry(mode==='car'?0.9:0.34, 0.12),
+    new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0 }));
+  tail.name='taillight'; tail.position.set(0, mode==='car'?0.72:0.68, mode==='car'?-1.74:-0.94); tail.rotation.y=Math.PI; rig.add(tail);
+}
+
 export function makeRig(mode, mine = false) {
   if (mode === 'walk') {
     const walker = spawn('rider');
@@ -44,6 +58,7 @@ export function makeRig(mode, mine = false) {
   }
   const rig = spawn(mode);
   addPlate(rig, mode);
+  addLights(rig, mode);
   const { seat } = MODES[mode];
   if (seat) {
     const driver = spawn('rider');

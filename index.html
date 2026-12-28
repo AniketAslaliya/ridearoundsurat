@@ -20,6 +20,21 @@
   <meta name="twitter:description" content="The real streets of Surat as a 3D game — 2,00,000 real buildings, locho, kites and monsoon. Free in your browser, by Aniket Aslaliya.">
   <meta name="twitter:image" content="%SITE%/preview.jpg">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛵</text></svg>">
+  <script>
+    // In-app browsers (Instagram/X/Android WebView) inject bridges that can
+    // throw "postMessage: Java object is gone" — never let that kill the game.
+    addEventListener('error', (e) => { if (/postMessage|Java object/i.test(e.message || '')) e.preventDefault(); }, true);
+    addEventListener('unhandledrejection', (e) => { if (/postMessage|Java object/i.test(String(e.reason?.message || e.reason || ''))) e.preventDefault(); });
+    if (/Instagram|FBAN|FBAV|Twitter|; wv\)/i.test(navigator.userAgent)) {
+      addEventListener('DOMContentLoaded', () => {
+        if (sessionStorage.getItem('surat-browser-hint')) return;
+        const b = document.createElement('div'); b.id = 'browser-hint';
+        b.innerHTML = '🛵 Smoother in your browser — tap ⋯ / Share → <b>Open in browser</b> <button aria-label="Dismiss">✕</button>';
+        b.querySelector('button').onclick = () => { b.remove(); try { sessionStorage.setItem('surat-browser-hint','1'); } catch {} };
+        document.body.append(b); setTimeout(() => b.remove(), 12000);
+      });
+    }
+  </script>
 </head>
 <body>
   <canvas id="c"></canvas>
