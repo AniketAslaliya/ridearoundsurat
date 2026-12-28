@@ -67,7 +67,7 @@ let city, traffic, effects, game, input, drawMinimap, askCoffee;
 let cinematic = null, running = false, starting = false;
 const player = { mode: 'walk', pos: new THREE.Vector3(), heading: 0, speed: 0, lean: 0, skid: false, rig: null };
 let target = null, route = [], routeTimer = 0, nearby = null, boatDock = null, lastMode = 'scooter';
-let toastTimer = 0, cooldown = 0, slow = 0, thrown = null, nearMissCool = 0, exhaustTimer = 0;
+let toastTimer = 0, cooldown = 0, slow = 0, thrown = null, nearMissCool = 0, exhaustTimer = 0, nearChain = 0, nearChainTimer = 0;
 let gems, shop, leaders, parked = null, boostTime = 0;
 let passport, activities, skyKites, kiteFight, cutting, challenge = null;
 let atmosphere = null, lampGlow = 0, monsoon = null;
@@ -87,6 +87,15 @@ function applyTime(name) {
   if (running) toast(TIME_LABEL[name]);
 }
 
+function toggleUttarayan() {
+  if (!skyKites) return;
+  const on = !skyKites.festival;
+  skyKites.setFestival(on);
+  $('uttarayan-banner').hidden = !on;
+  $('btn-kite').classList.toggle('active', on);
+  if (on) { applyTime('sunset'); if (input) { input.view.pitch = -0.04; input.view.dragged = 9; } toast('🪁 Uttarayan mode! Kai Po Che, Surat! Tap ⚔️ for a kite fight, 📸 for the shot'); }
+  else toast('🪁 Uttarayan over — kites back to normal');
+}
 function toggleRain() {
   if (!monsoon) return;
   const on = !monsoon.on;
@@ -360,8 +369,9 @@ function collide() {
   const x = player.pos.x + dx * radius, z = player.pos.z + dz * radius;
   const car = traffic.hitTest(x, z, radius * 0.6);
   if (!car && speed > 11 && nearMissCool <= 0 && traffic.hitTest(player.pos.x, player.pos.z, radius + 1.1)) {
-    nearMissCool = 4; game.bonus(25); sparkle(false);
-    toast('😱 Near miss! +25 — sambhal ke, bhai!');
+    nearMissCool = 4; nearChain = nearChainTimer > 0 ? nearChain + 1 : 1; nearChainTimer = 7;
+    const pts = 25 * Math.min(nearChain, 4); game.bonus(pts); sparkle(nearChain > 1);
+    toast(nearChain > 1 ? `😱 Near miss x${nearChain}! +${pts} — Surat no stuntman!` : '😱 Near miss! +25 — sambhal ke, bhai!');
   }
   if (car) {
     traffic.knock(car, dx, dz, speed);
@@ -456,6 +466,7 @@ const keyActions = {
   KeyR: () => !cinematic && recover(),
   KeyT: () => applyTime(TIMES[(TIMES.indexOf(state.time) + 1) % TIMES.length]),
   KeyG: () => toggleRain(),
+  KeyK: () => toggleUttarayan(),
   Escape: () => {
     if (!$('cutter').hidden) return cutting.close();
     kiteFight.leave();
@@ -611,7 +622,7 @@ function updateHud(dt) {
 
 function ride(dt, realDt) {
   const i = thrown || activities.frozen ? { x: 0, y: 0, boost: false, brake: true } : input.read();
-  cooldown -= realDt; nearMissCool -= realDt;
+  cooldown -= realDt; nearMissCool -= realDt; nearChainTimer -= realDt; if (nearChainTimer <= 0) nearChain = 0;
   const before = Math.sign(player.speed || 1);
   boostTime = Math.max(0, boostTime - realDt);
   player.power = (boostTime > 0 ? 1.3 : 1) * (wallet.owned.includes('engine') ? 1.15 : 1);
@@ -636,7 +647,7 @@ function ride(dt, realDt) {
   if ((player.mode === 'scooter' || player.mode === 'auto') && Math.abs(player.speed) > 3 && (exhaustTimer -= realDt) <= 0) {
     exhaustTimer = 0.16; effects.exhaust(player.pos.x - Math.sin(player.heading) * 0.9, 0.35, player.pos.z - Math.cos(player.heading) * 0.9, false);
   }
-  setLights(player.rig, lampGlow);
+  setLights(player.rig, lampGlow, i.brake && Math.abs(player.speed) > 0.5);
   if (game.damage > 55 && Math.random() < dt * 14) effects.exhaust(player.pos.x, 0.9, player.pos.z, true);
   if (player.skid && Math.random() < dt * 30) effects.exhaust(player.pos.x - Math.sin(player.heading), 0.2, player.pos.z - Math.cos(player.heading), false);
 
@@ -792,6 +803,8 @@ async function boot() {
   click('btn-places', keyActions.KeyM);
   click('btn-time', keyActions.KeyT);
   click('btn-rain', toggleRain);
+  click('btn-kite', toggleUttarayan);
+  click('banner-fight', flyKite);
   click('btn-share', shareRide);
   click('btn-horn', keyActions.KeyH);
   click('mission-skip', skipMission);
@@ -801,7 +814,7 @@ async function boot() {
   click('play-deliver', () => { $('play-menu').hidden = true; activities.deliver(); });
   click('play-kite', flyKite);
   click('play-cut', () => { $('play-menu').hidden = true; actions.guide(city.places.find((p) => p.id === 'polisher')); });
-  click('play-skykites', () => { skyKites.group.visible = !skyKites.group.visible; openPlay(); });
+  click('play-skykites', () => { toggleUttarayan(); openPlay(); });
   ROUTES.forEach((route, i) => {
     const b = document.createElement('button');
     b.textContent = route.name;

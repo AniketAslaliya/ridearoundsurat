@@ -183,7 +183,7 @@ button.on { border-color: var(--haldi); background: #3a2f78; }
   #card { top: auto; left: 8px; right: 8px; bottom: calc(168px + env(safe-area-inset-bottom)); width: auto; max-height: 20vh; overflow: auto; font-size: 13px; padding: 10px 14px; touch-action: pan-y; }
   #card h3 { font-size: 16px; }
   #toast { top: auto; bottom: calc(300px + env(safe-area-inset-bottom)); font-size: 13px; }
-  #credit { display: none; }
+  #credit, #help { display: none !important; } /* keyboard help never on phones, any pointer type */
   #announce { top: calc(196px + env(safe-area-inset-top)); font-size: 13px; }
   #quiz { bottom: 0; width: 100%; border-radius: 24px 24px 0 0; padding: 16px 12px; max-height: 80vh; }
   .choice { flex-basis: 92px; padding: 9px 6px; }
@@ -302,3 +302,25 @@ body.riding-fast #tools, body.riding-fast #minimap, body.riding-fast #help, body
 #speedo::before { content:''; position:absolute; inset:5px; border-radius:50%; background:rgba(16,14,40,.82); }
 #speedo b, #speedo small { position:relative; z-index:1; }
 #location, #stats, #mission { background: rgba(16,14,40,.55); border: 1px solid rgba(255,255,255,.1); }
+
+/* pass 10: touch help replaces keyboard help; reduced motion */
+#help-touch { display:none; }
+@media (pointer:coarse), (max-width:700px) {
+  #help { display:none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp-slam, .confetti, #boom.go, #flash.go { animation-duration:.01s !important; }
+}
+
+/* pass 10: Uttarayan mode banner */
+#uttarayan-banner { position:fixed; top:calc(54px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); z-index:6;
+  display:flex; align-items:center; gap:10px; max-width:94vw; padding:9px 10px 9px 16px; border-radius:999px;
+  background:linear-gradient(90deg, rgba(229,34,107,.92), rgba(255,106,61,.92)); border:2px solid var(--haldi);
+  box-shadow:0 10px 34px rgba(0,0,0,.4); font-size:13px; white-space:nowrap; animation:rise .45s; }
+#uttarayan-banner[hidden] { display:none; }
+#uttarayan-banner b { font-size:15px; letter-spacing:.02em; }
+#uttarayan-banner span { opacity:.92; overflow:hidden; text-overflow:ellipsis; }
+#banner-fight { background:#fff; color:#b3125a; font-weight:800; border-radius:999px; padding:7px 13px; flex:none; }
+#btn-kite.active { background:var(--haldi) !important; box-shadow:0 0 0 2px #fff, 0 0 18px var(--haldi); }
+@media (max-width:700px){ #uttarayan-banner{ top:calc(198px + env(safe-area-inset-top)); font-size:11px; padding:7px 8px 7px 12px; }
+  #uttarayan-banner b{font-size:12px} #uttarayan-banner span{display:none} }

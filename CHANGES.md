@@ -230,3 +230,16 @@ quieter glass HUD, pill enter button.
 - WebView guard: postMessage/Java-object errors swallowed; in-app browsers get open-in-browser hint.
 - HUD declutter: chrome fades at speed, speedo arc, quieter panels; camera gaze leads into turns/ahead at speed.
 - Headlight cone + tail glow after dark, scooter/auto exhaust puffs, near-miss +25 bonus, HUD road scan throttled.
+
+## Pass 10 (28 Dec): Uttarayan mode + fixes
+- HEADLINE: 🪁 Uttarayan mode (tools button / K key): sky fills with 120 kites
+  (was 36), sunset over Tapi, camera tilts skyward, festive banner with
+  ⚔️ Kite fight shortcut into the existing kite-fight mini-game, toast
+  prompts 📸 share shot. Toggle off restores normal sky.
+- Mobile help-text media gap fixed: keyboard help hidden on any phone
+  width/pointer (was coarse-pointer only, overlapped controls).
+- Headlights verified visually (cone + new warm light pool on road);
+  brake light brightens when braking, even in daylight.
+- Near-miss chain combo x2/x3/x4 (50/75/100 pts).
+- Perf: vehicle lights cached, no per-frame rig traverse.
+- prefers-reduced-motion respected for slam/confetti/boom.

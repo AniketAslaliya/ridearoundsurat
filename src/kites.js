@@ -13,29 +13,35 @@ export function createSkyKites(scene) {
   const group = new THREE.Group();
   const shape = new THREE.BufferGeometry().setFromPoints([[0, 1.4], [-1.1, 0], [0, -1.4], [0, 1.4], [0, -1.4], [1.1, 0]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
   const string = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25 });
-  const kites = Array.from({ length: 36 }, (_, i) => {
+  const kites = Array.from({ length: 120 }, (_, i) => {
     const kite = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: COLORS[i % COLORS.length], side: THREE.DoubleSide, fog: false }));
-    const angle = i * 2.4, radius = 35 + ((i * 53) % 190);
-    const home = new THREE.Vector3(Math.cos(angle) * radius, 28 + ((i * 29) % 50), Math.sin(angle) * radius);
+    const angle = i * 2.4, radius = 16 + ((i * 53) % 150);
+    const home = new THREE.Vector3(Math.cos(angle) * radius, 15 + ((i * 29) % 42), Math.sin(angle) * radius);
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([home, new THREE.Vector3(home.x * 0.9 - 8, 8, home.z * 0.9)]), string);
     // a paper tail that streams and twists behind the kite
     const tail = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(Array.from({ length: 6 }, () => home.clone())),
       new THREE.LineBasicMaterial({ color: COLORS[(i + 2) % COLORS.length], transparent: true, opacity: 0.85 }),
     );
-    kite.scale.setScalar(2);
+    kite.scale.setScalar(i < 36 ? 2 : 3.6); kite.visible = i < 36; line.visible = tail.visible = i < 36;
     group.add(kite, line, tail);
     return { kite, line, tail, home, phase: i * 1.7 };
   });
   scene.add(group);
   group.visible = kiteSeason();
 
+  let festival = false;
   return {
     group,
+    get festival() { return festival; },
+    setFestival(on) {
+      festival = on; group.visible = on || kiteSeason();
+      kites.forEach((k, i) => { const v = on || i < 36; k.kite.visible = v; k.line.visible = v; k.tail.visible = v; });
+    },
     update(focus, time) {
       if (!group.visible) return;
       if (Math.hypot(group.position.x - focus.x, group.position.z - focus.z) > 110) group.position.set(focus.x, 0, focus.z);
-      for (const k of kites) {
+      for (const k of kites) { if (!k.kite.visible) continue;
         k.kite.position.set(k.home.x + Math.sin(time * 0.7 + k.phase) * 4, k.home.y + Math.sin(time * 1.1 + k.phase) * 2.5, k.home.z);
         k.kite.rotation.set(0, time * 0.1 + k.phase, Math.sin(time * 1.6 + k.phase) * 0.35);
         const p = k.line.geometry.attributes.position;

@@ -37,8 +37,14 @@ function addPlate(rig, mode) {
 }
 
 // headlight cone + tail glow, lit after dark (opacity driven by lamp glow)
-export function setLights(rig, glow) {
-  rig?.traverse((o) => { if (o.name === 'headlight' || o.name === 'taillight') o.material.opacity = (o.name === 'headlight' ? 0.16 : 0.85) * glow; });
+export function setLights(rig, glow, braking = false) {
+  if (!rig) return;
+  // cached at build time: no per-frame traverse
+  for (const o of rig.userData.lights || []) {
+    o.material.opacity = o.name === 'headlight' ? 0.20 * glow
+      : o.name === 'lightpool' ? 0.30 * glow
+      : Math.min(1, (braking ? 1 : 0.55) * Math.max(glow, braking ? 0.9 : 0));
+  }
 }
 function addLights(rig, mode) {
   if (!['auto','scooter','car','bicycle'].includes(mode)) return;
@@ -48,6 +54,12 @@ function addLights(rig, mode) {
   const tail = new THREE.Mesh(new THREE.PlaneGeometry(mode==='car'?0.9:0.34, 0.12),
     new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0 }));
   tail.name='taillight'; tail.position.set(0, mode==='car'?0.72:0.68, mode==='car'?-1.74:-0.94); tail.rotation.y=Math.PI; rig.add(tail);
+  // warm pool of light on the road ahead, readable even when cone is subtle
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(mode==='car'?1.9:1.25, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffdf9e, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  pool.name='lightpool'; pool.rotation.x=-Math.PI/2; pool.scale.set(1, 2.1, 1);
+  pool.position.set(0, 0.04, mode==='car'?6.4:5.2); rig.add(pool);
+  rig.userData.lights = [cone, tail, pool];
 }
 
 export function makeRig(mode, mine = false) {
