@@ -273,3 +273,20 @@ button.on { border-color: var(--haldi); background: #3a2f78; }
   #hint { bottom: calc(196px + env(safe-area-inset-bottom)); font-size: 13px; }
   #edge { font-size: 11px; padding: 3px 8px 3px 6px; }
 }
+
+/* pass 7: Mumbai-Auto-grade identity — locality, Gujarati type, GJ 05 plate, quieter HUD */
+.locality { display:flex; gap:10px; align-items:baseline; font-size:13px; letter-spacing:.14em; text-transform:uppercase; opacity:.92; animation:rise .8s both; }
+.locality b { color:var(--haldi); font-size:17px; letter-spacing:.02em; text-transform:none; }
+.gu-title { font-size:clamp(44px,9vw,92px); font-weight:900; line-height:1.05; color:var(--haldi); text-shadow:0 4px 0 rgba(229,34,107,.85),0 12px 34px #000; animation:rise .8s .1s both; margin-top:6px; }
+#intro h1 { font-size:clamp(54px,12vw,128px); letter-spacing:.14em; }
+.plate { display:flex; width:max-content; align-items:center; gap:12px; margin:0 auto 16px; padding:7px 16px 7px 12px; background:linear-gradient(#fff,#e8e8e2); color:#111; border:3px solid #111; border-radius:8px; box-shadow:0 6px 0 rgba(0,0,0,.35),0 14px 30px rgba(0,0,0,.4); font-weight:900; letter-spacing:.08em; transform:rotate(-1.2deg); }
+.plate b { background:#173f9e; color:#fff; padding:3px 8px; border-radius:4px; letter-spacing:.12em; }
+.plate span { font-size:17px; }
+#location { display:flex; align-items:center; gap:10px; background:rgba(16,14,40,.62); border:1px solid rgba(255,255,255,.14); }
+.mini-plate { font-style:normal; font-weight:900; font-size:11px; letter-spacing:.06em; background:#f5f5ef; color:#111; border:2px solid #111; border-radius:5px; padding:3px 6px; white-space:nowrap; }
+#stats,#mission { background:rgba(16,14,40,.58); border:1px solid rgba(255,255,255,.10); }
+#tools button { background:rgba(16,14,40,.55); border:1px solid rgba(255,255,255,.12); backdrop-filter:blur(8px); border-radius:50%; }
+#tools #btn-places { border-radius:999px; }
+#speedo { background:rgba(16,14,40,.55); border-color:rgba(255,198,41,.75); backdrop-filter:blur(8px); }
+#enter { border-radius:999px; padding:14px 34px; letter-spacing:.02em; }
+@media (max-width:700px){ .gu-title{font-size:52px} #intro h1{font-size:62px} .locality{font-size:11px} .plate span{font-size:15px} }

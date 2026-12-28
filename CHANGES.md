@@ -220,3 +220,8 @@ around the rider:
 - Verified: build passes; screenshots mobile loading/start/ride/car/
   4 times/rain/places/play-menu/passport/share-card + desktop intro.
   Night frame still reads mid-blend under SwiftShader slow frames.
+
+## Pass 7 (28 Dec): Mumbai Auto identity
+Locality line (અડાજણ પશ્ચિમ · Adajan West), big સુરત Gujarati title over SURAT,
+GJ 05 number plate on intro + HUD mini-plate + actual plate mesh on auto/scooter/car,
+quieter glass HUD, pill enter button.

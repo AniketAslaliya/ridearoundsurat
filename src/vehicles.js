@@ -2,6 +2,7 @@
 import { spawn } from './assets.js';
 import { WATER, SOLID } from './city.js';
 import { dress } from './shop.js';
+import * as THREE from 'three';
 
 export const MODES = {
   walk: { label: 'On foot', gu: 'પગપાળા', icon: '🚶', max: 3.5, accel: 20, turn: 10, cam: 6.5, radius: 0.4 },
@@ -12,6 +13,29 @@ export const MODES = {
   boat: { label: 'Boat', gu: 'હોડી', icon: '⛵', max: 13, accel: 4, turn: 1.1, cam: 17, radius: 2, water: true },
 };
 
+
+// GJ 05 number plate, Mumbai-Auto style detail on every motor rig
+let plateTex;
+function addPlate(rig, mode) {
+  if (!['auto','scooter','car'].includes(mode)) return;
+  if (!plateTex) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 72;
+    const x = c.getContext('2d');
+    x.fillStyle = '#f7f7f0'; x.fillRect(0,0,256,72);
+    x.fillStyle = '#173f9e'; x.fillRect(0,0,52,72);
+    x.fillStyle = '#fff'; x.font = 'bold 20px sans-serif'; x.textAlign='center'; x.fillText('IND',26,44);
+    x.fillStyle = '#111'; x.font = '900 40px sans-serif'; x.fillText('GJ 05 · 0001',158,50);
+    x.strokeStyle = '#111'; x.lineWidth = 6; x.strokeRect(3,3,250,66);
+    plateTex = new THREE.CanvasTexture(c);
+  }
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(mode==='car'?0.62:0.44, mode==='car'?0.18:0.13),
+    new THREE.MeshBasicMaterial({ map: plateTex }));
+  plate.position.set(0, mode==='car'?0.55:0.62, mode==='car'?-1.72:-0.92);
+  plate.rotation.y = Math.PI;
+  plate.name = 'gj05-plate';
+  rig.add(plate);
+}
+
 export function makeRig(mode, mine = false) {
   if (mode === 'walk') {
     const walker = spawn('rider');
@@ -19,6 +43,7 @@ export function makeRig(mode, mine = false) {
     return walker;
   }
   const rig = spawn(mode);
+  addPlate(rig, mode);
   const { seat } = MODES[mode];
   if (seat) {
     const driver = spawn('rider');
